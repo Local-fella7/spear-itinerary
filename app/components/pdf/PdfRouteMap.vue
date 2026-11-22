@@ -312,8 +312,8 @@ onBeforeUnmount(() => {
 <style>
 .pdf-map {
   margin: 0 0 6mm;
-  border: 0.35mm solid #ddd6fe;
-  border-radius: 2.5mm;
+  border: 0.3mm solid #e4dff0;
+  border-radius: 2mm;
   overflow: hidden;
   background: #fff;
   break-inside: avoid;
@@ -323,20 +323,21 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2mm 3.5mm;
-  background: #6d28d9;
+  padding: 2.2mm 4mm;
+  background: #1e1038;
   color: #fff;
 }
 .pdf-map__title {
-  font-size: 6.8pt;
+  font-size: 6.4pt;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
 }
 .pdf-map__count {
-  font-size: 6.6pt;
+  font-size: 6.4pt;
   font-weight: 600;
-  color: #ddd6fe;
+  letter-spacing: 0.1em;
+  color: #c4b5fd;
 }
 .pdf-map__canvas {
   width: 100%;
@@ -358,27 +359,27 @@ onBeforeUnmount(() => {
 .pdf-map__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.8mm 4mm;
-  padding: 2.4mm 3.5mm;
-  background: #f5f3ff;
-  border-top: 0.25mm solid #ddd6fe;
+  gap: 2mm 4.5mm;
+  padding: 2.8mm 4mm;
+  background: #fff;
+  border-top: 0.25mm solid #ebe7f5;
 }
 .pdf-map__item {
   display: inline-flex;
   align-items: center;
-  gap: 1.4mm;
+  gap: 1.6mm;
   font-size: 7.4pt;
   color: #171326;
 }
 .pdf-map__num {
   display: inline-grid;
   place-items: center;
-  width: 4.5mm;
-  height: 4.5mm;
+  width: 4.6mm;
+  height: 4.6mm;
   border-radius: 50%;
-  background: #6d28d9;
+  background: #1e1038;
   color: #fff;
-  font-size: 6.4pt;
+  font-size: 6.2pt;
   font-weight: 700;
 }
 .pdf-map__item strong {
@@ -394,11 +395,11 @@ onBeforeUnmount(() => {
   margin-bottom: 0;
 }
 .pdf-map--compact .pdf-map__head {
-  padding: 1.4mm 3mm;
+  padding: 1.6mm 3mm;
 }
 .pdf-map--compact .pdf-map__legend {
-  padding: 1.6mm 3mm;
-  gap: 1.2mm 3mm;
+  padding: 1.8mm 3mm;
+  gap: 1.4mm 3.2mm;
 }
 .pdf-map .pdf-map__pin {
   display: grid;
@@ -412,13 +413,13 @@ onBeforeUnmount(() => {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #6d28d9;
+  background: #1e1038;
   color: #fff;
   border: 2.5px solid #fff;
-  font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 11px;
+  font-family: 'Inter Variable', sans-serif;
+  font-size: 10px;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(76, 29, 149, 0.38);
+  box-shadow: 0 2px 7px rgba(30, 16, 56, 0.45);
 }
 .pdf-map .pdf-map__plane {
   display: grid;

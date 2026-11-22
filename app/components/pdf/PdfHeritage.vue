@@ -3,7 +3,7 @@ import type { Itinerary } from '#shared/schemas/itinerary'
 import PdfRouteMap from './PdfRouteMap.vue'
 
 const props = defineProps<{ itinerary: Itinerary }>()
-const { it, t, brand, title, heroImage, groups, rangeLabel, bookingRows, paymentSteps, today } = useItineraryView(
+const { it, t, brand, title, heroImage, groups, rangeLabel, bookingRows, paymentSteps, stats, today } = useItineraryView(
   () => props.itinerary,
 )
 
@@ -17,8 +17,47 @@ useHead({
     {
       key: 'pdf-page-css',
       innerHTML: `
-@page { size: A4; margin: 16mm 16mm 20mm; @bottom-left { content: "${cssString(brand.value.name)}"; font: 600 7pt 'Inter Variable', sans-serif; letter-spacing: 0.1em; color: #645e78; vertical-align: top; padding-top: 4mm; } @bottom-right { content: "Page " counter(page); font: 700 7.2pt 'Inter Variable', sans-serif; color: #6d28d9; vertical-align: top; padding-top: 4mm; } }
-@page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+@page {
+  size: A4;
+  margin: 18mm 16mm 20mm;
+  @top-left {
+    content: "${cssString(title.value.toUpperCase())}";
+    font: 600 6.2pt 'Inter Variable', sans-serif;
+    letter-spacing: 0.16em;
+    color: #8b859e;
+    vertical-align: bottom;
+    padding-bottom: 4mm;
+  }
+  @top-right {
+    content: "${cssString(brand.value.short.toUpperCase())}";
+    font: 700 6.2pt 'Inter Variable', sans-serif;
+    letter-spacing: 0.18em;
+    color: #6d28d9;
+    vertical-align: bottom;
+    padding-bottom: 4mm;
+  }
+  @bottom-left {
+    content: "${cssString(brand.value.name)}";
+    font: 500 6.8pt 'Inter Variable', sans-serif;
+    color: #645e78;
+    vertical-align: top;
+    padding-top: 4mm;
+  }
+  @bottom-right {
+    content: counter(page, decimal-leading-zero);
+    font: 700 7.5pt 'Inter Variable', sans-serif;
+    color: #1e1038;
+    vertical-align: top;
+    padding-top: 4mm;
+  }
+}
+@page :first {
+  margin: 0;
+  @top-left { content: none; }
+  @top-right { content: none; }
+  @bottom-left { content: none; }
+  @bottom-right { content: none; }
+}
 `,
     },
   ],
@@ -27,191 +66,220 @@ useHead({
 
 <template>
   <article class="hv" data-pdf-root>
-    <!-- Asymmetric Architectural Coffee-Table Cover -->
+    <!-- PAGE 1: Dramatic Full-Bleed Magazine Book Cover -->
     <section class="hv-cover">
-      <div class="hv-cover__left">
-        <div class="hv-cover__top">
+      <div class="hv-cover__bg"><SafeImg :src="heroImage" :alt="title" eager /></div>
+      <div class="hv-cover__scrim" />
+
+      <header class="hv-cover__top">
+        <div class="hv-cover__brand">
           <span class="hv-cover__mark">{{ brand.initials }}</span>
-          <span class="hv-cover__brand">{{ brand.name }}</span>
+          <span>{{ brand.name }}</span>
         </div>
+        <span class="hv-cover__date">{{ today }}</span>
+      </header>
 
-        <div class="hv-cover__center">
-          <p class="hv-kicker">{{ t('hero.eyebrow') }}</p>
-          <h1>{{ title }}</h1>
-          <div class="hv-orn"><span /></div>
-          <p v-if="it.coverNote" class="hv-lead">{{ it.coverNote }}</p>
-        </div>
-
-        <div class="hv-cover__bottom">
-          <dl class="hv-meta">
-            <div v-if="it.booking.name">
-              <dt>{{ t('booking.name') }}</dt>
-              <dd>{{ it.booking.name }}</dd>
-            </div>
-            <div v-if="it.booking.travelers">
-              <dt>{{ t('booking.guests') }}</dt>
-              <dd>{{ it.booking.travelers }}</dd>
-            </div>
-            <div>
-              <dt>{{ t('pdf.reference') }}</dt>
-              <dd>{{ it.booking.reference }}</dd>
-            </div>
-          </dl>
-          <p class="hv-prepared">{{ t('pdf.preparedBy', { brand: brand.name }) }} · {{ today }}</p>
-        </div>
+      <div class="hv-cover__main">
+        <p class="hv-cover__eyebrow">{{ t('hero.eyebrow') }}</p>
+        <h1>{{ title }}</h1>
+        <div class="hv-cover__rule" />
+        <p v-if="it.coverNote" class="hv-cover__lead">{{ it.coverNote }}</p>
       </div>
 
-      <div class="hv-cover__right">
-        <SafeImg :src="heroImage" :alt="title" eager />
-        <div class="hv-cover__caption">
-          <span>{{ it.durationDays }} {{ t('stats.days') }}</span>
-          <span>{{ it.nights }} {{ t('stats.nights') }}</span>
-          <span>{{ it.places.length }} {{ t('stats.destinations') }}</span>
+      <footer class="hv-cover__folio">
+        <div v-if="it.booking.name">
+          <small>{{ t('booking.name') }}</small>
+          <strong>{{ it.booking.name }}</strong>
         </div>
-      </div>
+        <div v-if="it.booking.travelers">
+          <small>{{ t('booking.guests') }}</small>
+          <strong>{{ it.booking.travelers }}</strong>
+        </div>
+        <div>
+          <small>{{ t('stats.days') }}</small>
+          <strong>{{ it.durationDays }} {{ t('stats.days') }} / {{ it.nights }} {{ t('stats.nights') }}</strong>
+        </div>
+        <div>
+          <small>{{ t('pdf.reference') }}</small>
+          <strong>{{ it.booking.reference }}</strong>
+        </div>
+      </footer>
     </section>
 
     <div class="hv-body">
-      <!-- Dedicated Expedition Atlas Spread -->
-      <section class="hv-section">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('overview.kicker') }}</p>
-          <h2>{{ t('overview.title') }}</h2>
-        </header>
+      <!-- PAGE 2: Dedicated Expedition Overview & Atlas Spread -->
+      <section class="hv-spread">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">01</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('overview.kicker') }}</p>
+            <h2>{{ t('overview.title') }}</h2>
+          </div>
+        </div>
+
+        <dl class="hv-stats">
+          <div v-for="s in stats" :key="s.label">
+            <dd>{{ s.value }}</dd>
+            <dt>{{ s.label }}</dt>
+          </div>
+        </dl>
 
         <PdfRouteMap
           :stops="it.routeStops"
-          height="84mm"
+          height="92mm"
           :title="t('overview.title')"
           :range-label="rangeLabel"
         />
 
-        <div v-if="groups.length" class="hv-stops">
-          <div v-for="(g, i) in groups" :key="`${g.key}-${i}`" class="hv-stop-card">
-            <span class="hv-stop-card__n">{{ String(i + 1).padStart(2, '0') }}</span>
-            <div>
-              <strong>{{ g.name }}</strong>
-              <em>{{ rangeLabel(g.from, g.to) }}</em>
-            </div>
-          </div>
-        </div>
-
-        <table class="hv-table">
+        <table class="hv-index">
           <tbody>
             <tr v-for="d in it.days" :key="d.number">
-              <th>{{ t('journey.day', { n: d.number }) }}</th>
-              <td><strong>{{ d.title }}</strong></td>
-              <td>{{ d.destination }}</td>
+              <th>{{ String(d.number).padStart(2, '0') }}</th>
+              <td class="hv-index__title">{{ d.title }}</td>
+              <td class="hv-index__loc">{{ d.destination }}</td>
             </tr>
           </tbody>
         </table>
       </section>
 
-      <!-- Magazine Day-by-Day Spreads -->
+      <!-- CHAPTER 02: Alternating Editorial Magazine Day Spreads -->
       <section class="hv-section">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('journey.kicker') }}</p>
-          <h2>{{ t('journey.title') }}</h2>
-        </header>
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">02</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('journey.kicker') }}</p>
+            <h2>{{ t('journey.title') }}</h2>
+          </div>
+        </div>
 
-        <article v-for="d in it.days" :key="d.number" class="hv-day">
-          <div class="hv-day__head">
+        <article
+          v-for="(d, idx) in it.days"
+          :key="d.number"
+          class="hv-day"
+          :class="{ 'hv-day--flip': idx % 2 === 1 }"
+        >
+          <div class="hv-day__spine">
             <span class="hv-day__num">{{ String(d.number).padStart(2, '0') }}</span>
-            <div class="hv-day__titles">
-              <p class="hv-day__label">
-                {{ t('journey.day', { n: d.number }) }}<template v-if="d.destination"> · {{ d.destination }}</template>
-              </p>
-              <h3>{{ d.title }}</h3>
+            <span class="hv-day__word">{{ t('journey.day', { n: '' }).trim() }}</span>
+            <span class="hv-day__rule" />
+          </div>
+
+          <div class="hv-day__body">
+            <header class="hv-day__head">
+              <span v-if="d.destination" class="hv-day__dest">{{ d.destination }}</span>
+              <span v-if="d.stay" class="hv-day__stay">{{ t('journey.stay') }} · {{ d.stay }}</span>
+            </header>
+
+            <h3>{{ d.title }}</h3>
+
+            <div class="hv-day__split" :class="{ 'hv-day__split--noimg': !d.image }">
+              <div class="hv-day__prose">
+                <p v-for="(p, i) in d.paragraphs" :key="i" :class="{ 'hv-day__drop': i === 0 }">{{ p }}</p>
+                <p v-if="d.endOfSafari" class="hv-day__end">{{ t('journey.endOfSafari') }}</p>
+              </div>
+
+              <figure v-if="d.image" class="hv-day__figure">
+                <SafeImg :src="d.image" :alt="d.title" eager />
+                <figcaption v-if="d.destination">{{ d.destination }}</figcaption>
+              </figure>
             </div>
-          </div>
-
-          <div v-if="d.image" class="hv-day__img"><SafeImg :src="d.image" :alt="d.title" eager /></div>
-
-          <div class="hv-day__cols">
-            <p v-for="(p, i) in d.paragraphs" :key="i" :class="{ 'hv-dropcap': i === 0 }">{{ p }}</p>
-          </div>
-
-          <div v-if="d.stay || d.endOfSafari" class="hv-day__foot">
-            <span v-if="d.stay" class="hv-day__stay">{{ t('journey.stay') }}: {{ d.stay }}</span>
-            <span v-if="d.endOfSafari" class="hv-day__end">{{ t('journey.endOfSafari') }}</span>
           </div>
         </article>
       </section>
 
-      <!-- Destinations -->
-      <section class="hv-section">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('dest.kicker') }}</p>
-          <h2>{{ t('dest.title') }}</h2>
-        </header>
-        <article v-for="(d, idx) in it.destinations" :key="d.key" class="hv-dest">
-          <header>
-            <div class="hv-dest__title-row">
+      <!-- CHAPTER 03: Crisp Mini-Gallery + Editorial Destination Profiles -->
+      <section class="hv-section hv-break">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">03</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('dest.kicker') }}</p>
+            <h2>{{ t('dest.title') }}</h2>
+          </div>
+        </div>
+
+        <article
+          v-for="(d, idx) in it.destinations"
+          :key="d.key"
+          class="hv-dest"
+          :class="{ 'hv-dest--noimg': !d.images.length }"
+        >
+          <div v-if="d.images.length" class="hv-dest__gallery">
+            <div class="hv-dest__main-img">
+              <SafeImg :src="d.images[0]" :alt="d.name" eager />
+            </div>
+            <div v-if="d.images.length > 1" class="hv-dest__sub-imgs">
+              <div v-for="img in d.images.slice(1, 3)" :key="img" class="hv-dest__thumb">
+                <SafeImg :src="img" :alt="d.name" eager />
+              </div>
+            </div>
+          </div>
+
+          <div class="hv-dest__content">
+            <div class="hv-dest__meta">
               <span class="hv-dest__idx">{{ String(idx + 1).padStart(2, '0') }}</span>
-              <h3>{{ d.fullName }}</h3>
+              <span v-if="destDays(d.key)" class="hv-dest__days">{{ destDays(d.key) }}</span>
             </div>
-            <span>{{ destDays(d.key) }}</span>
-          </header>
-          <div v-if="d.images.length" class="hv-dest__imgs">
-            <SafeImg v-for="img in d.images.slice(0, 3)" :key="img" :src="img" :alt="d.name" eager />
-          </div>
-          <div class="hv-dest__text">
-            <p v-for="(p, i) in d.paragraphs" :key="i">{{ p }}</p>
+            <h3>{{ d.fullName }}</h3>
+            <div class="hv-dest__prose">
+              <p v-for="(p, i) in d.paragraphs" :key="i" :class="{ 'hv-dest__lead': i === 0 }">{{ p }}</p>
+            </div>
           </div>
         </article>
       </section>
 
-      <!-- Experiences -->
+      <!-- Experiences (if any) -->
       <section v-if="it.experiences.length" class="hv-section">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('exp.kicker') }}</p>
-          <h2>{{ t('exp.title') }}</h2>
-        </header>
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">★</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('exp.kicker') }}</p>
+            <h2>{{ t('exp.title') }}</h2>
+          </div>
+        </div>
         <article v-for="e in it.experiences" :key="e.name" class="hv-dest">
-          <header><h3>{{ e.name }}</h3></header>
-          <div class="hv-dest__text"><p v-for="(p, i) in e.paragraphs" :key="i">{{ p }}</p></div>
+          <div class="hv-dest__head"><h3>{{ e.name }}</h3></div>
+          <p v-for="(p, i) in e.paragraphs" :key="i">{{ p }}</p>
         </article>
       </section>
 
-      <!-- Booking + Payment Dossier -->
-      <section class="hv-section hv-keep">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('booking.kicker') }}</p>
-          <h2>{{ t('booking.title') }}</h2>
-        </header>
-        <div class="hv-two">
+      <!-- CHAPTER 04: Booking, Payment & Terms -->
+      <section class="hv-section hv-break">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">04</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('booking.kicker') }}</p>
+            <h2>{{ t('booking.title') }}</h2>
+          </div>
+        </div>
+
+        <div class="hv-booking">
           <dl class="hv-facts">
             <div v-for="r in bookingRows" :key="r.label">
               <dt>{{ r.label }}</dt>
               <dd>{{ r.value }}</dd>
             </div>
           </dl>
-          <div v-if="paymentSteps.length">
-            <h3 class="hv-h3">{{ t('payment.title') }}</h3>
+
+          <div v-if="paymentSteps.length" class="hv-pay-col">
+            <h3>{{ t('payment.title') }}</h3>
             <div v-for="(s, i) in paymentSteps" :key="i" class="hv-pay">
               <span class="hv-pay__pct">{{ s.percentage }}<small>%</small></span>
-              <span>
+              <div>
                 <strong>{{ s.label }}</strong>
                 <em>{{ t('payment.ofTotal') }}</em>
-              </span>
+              </div>
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- Terms -->
-      <section v-if="it.policies.terms.length" class="hv-section hv-terms">
-        <header class="hv-sec-head">
-          <p class="hv-kicker">{{ t('terms.kicker') }}</p>
-          <h2>{{ t('terms.title') }}</h2>
-        </header>
-        <div class="hv-terms__cols">
-          <template v-for="(b, i) in it.policies.terms" :key="i">
-            <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-            <p v-else>
-              <strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}
-            </p>
-          </template>
+        <div v-if="it.policies.terms.length" class="hv-terms">
+          <h3>{{ t('terms.title') }}</h3>
+          <div class="hv-terms__cols">
+            <template v-for="(b, i) in it.policies.terms" :key="i">
+              <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+              <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
+            </template>
+          </div>
         </div>
       </section>
     </div>
@@ -220,493 +288,587 @@ useHead({
 
 <style>
 .hv {
-  --hv-sage: #6d28d9;
-  --hv-sage-deep: #4c1d95;
-  --hv-ivory: #f5f3ff;
-  --hv-sand: #7c3aed;
-  --hv-sand-soft: #ddd6fe;
-  --hv-terra: #6d28d9;
-  --hv-ink: #171326;
-  --hv-muted: #645e78;
+  --ink: #171326;
+  --muted: #645e78;
+  --dark: #1e1038;
+  --violet: #6d28d9;
+  --accent: #7c3aed;
+  --soft: #c4b5fd;
+  --tint: #f5f3ff;
+  --line: #eae5f5;
   font-family: 'Inter Variable', system-ui, sans-serif;
-  font-size: 9pt;
-  line-height: 1.62;
-  color: var(--hv-ink);
+  font-size: 9.4pt;
+  line-height: 1.66;
+  color: var(--ink);
   background: #ffffff;
   width: 210mm;
   margin: 0 auto;
-  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 .hv h1,
 .hv h2,
-.hv h3,
-.hv h4 {
+.hv h3 {
   font-family: 'Playfair Display Variable', Georgia, serif;
-  color: var(--hv-sage-deep);
+  color: var(--ink);
   font-weight: 600;
   margin: 0;
 }
 .hv p {
-  margin: 0 0 2.5mm;
-}
-.hv-kicker {
-  margin: 0 0 1.8mm !important;
-  break-after: avoid;
-  font-size: 6.5pt;
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--hv-terra);
-}
-.hv-sec-head {
-  margin-bottom: 5.5mm;
-  padding-bottom: 2.5mm;
-  border-bottom: 0.4mm solid var(--hv-sand);
-  break-after: avoid;
-}
-.hv h2 {
-  font-size: 21pt;
-  line-height: 1.08;
+  margin: 0 0 3mm;
+  color: #322d42;
 }
 
-/* Asymmetric Split Coffee-Table Cover */
+/* PAGE 1: Full-Bleed Dramatic Magazine Cover */
 .hv-cover {
-  display: grid;
-  grid-template-columns: 84mm 1fr;
+  position: relative;
   height: 296mm;
-  overflow: hidden;
-  break-after: page;
-  background: var(--hv-ivory);
-}
-.hv-cover__left {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 14mm 10mm 12mm 12mm;
-  background: var(--hv-ivory);
-  border-right: 0.5mm solid var(--hv-sand);
+  overflow: hidden;
+  break-after: page;
+  background: var(--dark);
+  color: #fff;
+}
+.hv-cover__bg {
+  position: absolute;
+  inset: 0;
+}
+.hv-cover__bg img,
+.hv-cover__bg .img-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+.hv-cover__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(30, 16, 56, 0.62) 0%, rgba(30, 16, 56, 0.14) 36%, rgba(30, 16, 56, 0.72) 72%, rgba(30, 16, 56, 0.96) 100%);
 }
 .hv-cover__top {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 2.5mm;
+  justify-content: space-between;
+  padding: 15mm 16mm 0;
+}
+.hv-cover__brand {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  font-size: 7.6pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
 }
 .hv-cover__mark {
   display: grid;
   place-items: center;
-  width: 9mm;
-  height: 9mm;
-  border-radius: 50%;
-  background: var(--hv-sage);
-  color: var(--hv-ivory);
-  border: 0.35mm solid var(--hv-sand);
+  width: 9.5mm;
+  height: 9.5mm;
+  border-radius: 2.2mm;
+  background: var(--accent);
+  color: #fff;
   font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 8pt;
-  font-weight: 700;
+  font-size: 8.5pt;
 }
-.hv-cover__brand {
+.hv-cover__date {
+  font-size: 7.4pt;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.78);
+}
+.hv-cover__main {
+  position: relative;
+  margin-top: auto;
+  padding: 0 16mm 11mm;
+}
+.hv-cover__eyebrow {
+  margin: 0 0 3.5mm !important;
   font-size: 7.2pt;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.3em;
   text-transform: uppercase;
-  color: var(--hv-sage-deep);
-}
-.hv-cover__center {
-  margin: auto 0;
-  padding: 8mm 0;
+  color: var(--soft) !important;
 }
 .hv-cover h1 {
-  font-size: 27pt;
-  line-height: 1.08;
+  color: #fff;
+  font-size: 36pt;
+  line-height: 1.06;
   letter-spacing: -0.015em;
-  color: var(--hv-sage-deep);
+  max-width: 165mm;
 }
-.hv-orn {
-  display: flex;
-  align-items: center;
-  width: 38mm;
-  margin: 5mm 0;
+.hv-cover__rule {
+  width: 22mm;
+  height: 0.8mm;
+  margin: 5.5mm 0 5mm;
+  background: var(--accent);
 }
-.hv-orn::before,
-.hv-orn::after {
-  content: '';
-  flex: 1;
-  height: 0.35mm;
-  background: var(--hv-sand);
-}
-.hv-orn span {
-  width: 2mm;
-  height: 2mm;
-  margin: 0 2.2mm;
-  background: var(--hv-terra);
-  transform: rotate(45deg);
-}
-.hv-lead {
+.hv-cover__lead {
+  max-width: 138mm;
   font-family: 'Playfair Display Variable', Georgia, serif;
   font-style: italic;
-  font-size: 10.2pt;
+  font-size: 11.4pt;
   line-height: 1.55;
-  color: #3a4a46;
+  color: rgba(255, 255, 255, 0.9) !important;
+  margin: 0 !important;
 }
-.hv-meta {
+.hv-cover__folio {
+  position: relative;
   display: grid;
-  gap: 2.5mm;
-  margin: 0;
-  padding: 3.5mm 0;
-  border-top: 0.3mm solid var(--hv-sand);
-  border-bottom: 0.3mm solid var(--hv-sand);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4mm;
+  padding: 6mm 16mm 9mm;
+  background: rgba(30, 16, 56, 0.88);
+  border-top: 0.3mm solid rgba(196, 181, 253, 0.32);
 }
-.hv-meta dt {
+.hv-cover__folio small {
+  display: block;
   font-size: 5.8pt;
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--hv-muted);
+  color: var(--soft);
+  margin-bottom: 1mm;
 }
-.hv-meta dd {
-  margin: 0.4mm 0 0;
-  font-weight: 700;
-  font-size: 8.8pt;
-  color: var(--hv-sage-deep);
-}
-.hv-prepared {
-  margin: 3.5mm 0 0 !important;
-  font-size: 6.8pt;
-  color: var(--hv-muted);
-}
-.hv-cover__right {
-  position: relative;
-  background: var(--hv-sage-deep);
-}
-.hv-cover__right img,
-.hv-cover__right .img-fallback {
+.hv-cover__folio strong {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-}
-.hv-cover__right::after {
-  content: '';
-  position: absolute;
-  inset: 7mm;
-  border: 0.3mm solid rgba(248, 250, 229, 0.55);
-  pointer-events: none;
-}
-.hv-cover__caption {
-  position: absolute;
-  left: 11mm;
-  right: 11mm;
-  bottom: 11mm;
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  padding: 3mm 5mm;
-  background: rgba(30, 16, 56, 0.86);
-  border: 0.3mm solid #a78bfa;
-  color: #ffffff;
-  font-size: 7.4pt;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 8.6pt;
+  font-weight: 600;
+  color: #fff;
 }
 
-/* Body */
+/* Body & Dark-Indigo Chapter Bands */
 @media screen {
   .hv-body {
-    padding: 16mm 16mm 20mm;
+    padding: 18mm 16mm 20mm;
   }
 }
+.hv-spread {
+  break-after: page;
+}
 .hv-section {
-  margin: 0 0 11mm;
+  margin: 0 0 10mm;
 }
 .hv-section:last-child {
   margin-bottom: 0;
 }
-
-/* Expedition Atlas Stop Cards + Table */
-.hv-stops {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2.5mm;
-  margin: 0 0 5mm;
+.hv-break {
+  break-before: page;
 }
-.hv-stop-card {
+.hv-chapter {
   display: flex;
   align-items: center;
-  gap: 2.8mm;
-  padding: 2.6mm 3.2mm;
-  border-radius: 1.8mm;
-  background: var(--hv-ivory);
-  border: 0.25mm solid var(--hv-sand);
+  gap: 5mm;
+  padding: 4.5mm 6mm;
+  margin-bottom: 7mm;
+  border-radius: 2mm;
+  background: var(--dark);
+  color: #fff;
+  border-left: 1.6mm solid var(--accent);
+  break-after: avoid;
 }
-.hv-stop-card__n {
+.hv-chapter__num {
   font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 14pt;
-  font-weight: 700;
-  color: var(--hv-sage);
+  font-size: 20pt;
   line-height: 1;
+  color: var(--soft);
 }
-.hv-stop-card strong {
-  display: block;
-  font-size: 8.6pt;
-  color: var(--hv-ink);
-}
-.hv-stop-card em {
-  font-style: normal;
-  font-size: 6.4pt;
+.hv-chapter__kicker {
+  margin: 0 0 0.6mm !important;
+  font-size: 6pt;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  color: var(--hv-terra);
+  color: var(--soft) !important;
 }
-.hv-table {
+.hv-chapter h2 {
+  font-size: 16.5pt;
+  line-height: 1.1;
+  color: #fff;
+}
+
+/* Page 2 Stats & Index */
+.hv-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 0 6mm;
+  border: 0.3mm solid var(--line);
+  border-radius: 2mm;
+  overflow: hidden;
+}
+.hv-stats div {
+  padding: 3.5mm 4mm;
+  border-right: 0.25mm solid var(--line);
+  background: #fff;
+}
+.hv-stats div:last-child {
+  border-right: 0;
+}
+.hv-stats dd {
+  margin: 0;
+  font-family: 'Playfair Display Variable', Georgia, serif;
+  font-size: 18pt;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--dark);
+}
+.hv-stats dt {
+  margin-top: 1.2mm;
+  font-size: 6pt;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hv-index {
   width: 100%;
   border-collapse: collapse;
+  margin-top: 2mm;
 }
-.hv-table tr {
+.hv-index tr {
   break-inside: avoid;
 }
-.hv-table th,
-.hv-table td {
-  padding: 2.2mm 2mm;
-  border-bottom: 0.25mm solid var(--hv-sand-soft);
+.hv-index th,
+.hv-index td {
+  padding: 2.4mm 2mm;
+  border-bottom: 0.25mm solid var(--line);
   text-align: left;
-  vertical-align: top;
+  vertical-align: baseline;
 }
-.hv-table th {
-  width: 22mm;
-  font-size: 6.6pt;
-  letter-spacing: 0.16em;
+.hv-index th {
+  width: 11mm;
+  font-family: 'Playfair Display Variable', Georgia, serif;
+  font-size: 10pt;
+  color: var(--violet);
+}
+.hv-index__title {
+  font-weight: 600;
+  font-size: 8.8pt;
+  color: var(--ink);
+}
+.hv-index__loc {
+  width: 42mm;
+  text-align: right !important;
+  font-size: 7.4pt;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--hv-terra);
-}
-.hv-table td:last-child {
-  width: 40mm;
-  color: var(--hv-muted);
+  color: var(--muted);
 }
 
-/* Magazine Day Spreads with Drop-Cap */
+/* Alternating Editorial Magazine Day Spreads */
 .hv-day {
-  margin: 0 0 7mm;
-  padding: 5mm;
-  border-radius: 2.4mm;
-  background: #fff;
-  border: 0.25mm solid var(--hv-sand-soft);
+  display: grid;
+  grid-template-columns: 18mm 1fr;
+  gap: 5.5mm;
+  margin: 0 0 8mm;
+  padding-bottom: 7.5mm;
+  border-bottom: 0.3mm solid var(--line);
   break-inside: avoid;
 }
-.hv-day__head {
+.hv-day:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.hv-day__spine {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4mm;
-  margin-bottom: 3.5mm;
-  padding-bottom: 2.5mm;
-  border-bottom: 0.3mm solid var(--hv-sand-soft);
+  padding-top: 0.5mm;
 }
 .hv-day__num {
   font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 26pt;
-  line-height: 1;
-  color: var(--hv-sand);
-}
-.hv-day__label {
-  margin: 0 0 0.8mm !important;
-  font-size: 6.5pt;
+  font-size: 25pt;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  line-height: 0.95;
+  color: var(--dark);
+}
+.hv-day__word {
+  margin-top: 1.2mm;
+  font-size: 5.8pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--hv-terra);
+  color: var(--violet);
 }
-.hv-day h3 {
-  font-size: 13.8pt;
-  line-height: 1.18;
+.hv-day__rule {
+  flex: 1;
+  width: 0.35mm;
+  min-height: 14mm;
+  margin-top: 3mm;
+  background: linear-gradient(180deg, var(--accent) 0%, var(--line) 100%);
 }
-.hv-day__img {
-  height: 44mm;
-  margin: 0 0 3.8mm;
-  border-radius: 1.8mm;
-  overflow: hidden;
-  border: 0.25mm solid var(--hv-sand);
-  background: var(--hv-sage);
-}
-.hv-day__img img,
-.hv-day__img .img-fallback {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.hv-day__cols {
-  column-count: 2;
-  column-gap: 7mm;
-}
-.hv-day__cols p {
-  text-align: justify;
-  hyphens: auto;
-}
-.hv-dropcap::first-letter {
-  float: left;
-  font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 24pt;
-  line-height: 0.85;
-  padding: 1mm 2mm 0 0;
-  font-weight: 700;
-  color: var(--hv-sage);
-}
-.hv-day__foot {
+.hv-day__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 2mm 4mm;
-  margin-top: 3mm;
-  padding-top: 2.5mm;
-  border-top: 0.25mm solid var(--hv-sand-soft);
+  margin-bottom: 1.8mm;
+}
+.hv-day__dest {
+  font-size: 6.6pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--violet);
 }
 .hv-day__stay {
   display: inline-block;
-  padding: 1mm 3.4mm;
-  border-radius: 5mm;
-  background: var(--hv-ivory);
-  border: 0.25mm solid var(--hv-sand);
-  color: var(--hv-sage-deep);
-  font-size: 7.4pt;
+  padding: 0.9mm 3mm;
+  border-radius: 999px;
+  background: var(--tint);
+  border: 0.25mm solid #ddd6fe;
+  color: var(--violet);
+  font-size: 7pt;
   font-weight: 600;
 }
+.hv-day h3 {
+  font-size: 14.8pt;
+  line-height: 1.2;
+  margin-bottom: 3.5mm;
+  color: var(--dark);
+}
+.hv-day__split {
+  display: grid;
+  grid-template-columns: 1fr 56mm;
+  gap: 6mm;
+  align-items: start;
+}
+.hv-day__split--noimg {
+  grid-template-columns: 1fr;
+}
+.hv-day--flip .hv-day__split:not(.hv-day__split--noimg) {
+  grid-template-columns: 56mm 1fr;
+}
+.hv-day--flip .hv-day__figure {
+  order: -1;
+}
+.hv-day__prose p {
+  font-size: 9pt;
+  line-height: 1.62;
+  margin: 0 0 2.6mm;
+}
+.hv-day__prose p:last-child {
+  margin-bottom: 0;
+}
+.hv-day__drop::first-letter {
+  float: left;
+  font-family: 'Playfair Display Variable', Georgia, serif;
+  font-size: 24pt;
+  line-height: 0.85;
+  padding: 0.8mm 2mm 0 0;
+  font-weight: 700;
+  color: var(--violet);
+}
+.hv-day__figure {
+  margin: 0;
+}
+.hv-day__figure img,
+.hv-day__figure .img-fallback {
+  display: block;
+  width: 100%;
+  height: 46mm;
+  object-fit: cover;
+  border-radius: 1.8mm;
+  background: var(--dark);
+  border-bottom: 0.9mm solid var(--accent);
+}
+.hv-day__figure figcaption {
+  margin-top: 1.6mm;
+  font-size: 6.4pt;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .hv-day__end {
+  margin: 2.8mm 0 0 !important;
   font-family: 'Playfair Display Variable', Georgia, serif;
   font-style: italic;
   font-size: 10.5pt;
-  color: var(--hv-terra);
+  color: var(--violet) !important;
 }
 
-/* Destinations */
+/* Crisp Left Mini-Gallery + Right Editorial Destination Profiles */
 .hv-dest {
-  margin: 0 0 8mm;
+  display: grid;
+  grid-template-columns: 64mm 1fr;
+  gap: 6.5mm;
+  align-items: start;
+  margin: 0 0 8.5mm;
+  padding-bottom: 8mm;
+  border-bottom: 0.3mm solid var(--line);
   break-inside: avoid;
 }
-.hv-dest header {
+.hv-dest--noimg {
+  grid-template-columns: 1fr;
+}
+.hv-dest:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.hv-dest__gallery {
+  display: grid;
+  gap: 2mm;
+}
+.hv-dest__main-img {
+  height: 44mm;
+  border-radius: 1.8mm;
+  overflow: hidden;
+  background: var(--dark);
+  border-bottom: 0.9mm solid var(--accent);
+}
+.hv-dest__main-img img,
+.hv-dest__main-img .img-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hv-dest__sub-imgs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2mm;
+}
+.hv-dest__thumb {
+  height: 22mm;
+  border-radius: 1.4mm;
+  overflow: hidden;
+  background: var(--dark);
+}
+.hv-dest__thumb img,
+.hv-dest__thumb .img-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hv-dest__meta {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  margin-bottom: 1.8mm;
+}
+.hv-dest__idx {
+  font-family: 'Playfair Display Variable', Georgia, serif;
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--soft);
+}
+.hv-dest__days {
+  display: inline-block;
+  padding: 0.8mm 2.8mm;
+  border-radius: 999px;
+  background: var(--tint);
+  border: 0.25mm solid #ddd6fe;
+  font-size: 6.4pt;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--violet);
+}
+.hv-dest__content h3 {
+  font-size: 15.5pt;
+  line-height: 1.18;
+  margin-bottom: 3mm;
+  color: var(--dark);
+}
+.hv-dest__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 4mm;
   margin-bottom: 3mm;
-  padding-bottom: 2mm;
-  border-bottom: 0.35mm solid var(--hv-sand);
 }
-.hv-dest__title-row {
-  display: flex;
-  align-items: baseline;
-  gap: 3mm;
-}
-.hv-dest__idx {
-  font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 15pt;
-  color: var(--hv-sand);
-}
-.hv-dest h3 {
+.hv-dest__head h3 {
   font-size: 15.5pt;
 }
-.hv-dest header > span {
-  font-size: 6.8pt;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--hv-terra);
+.hv-dest__prose p {
+  font-size: 9pt;
+  line-height: 1.62;
+  margin: 0 0 2.6mm;
 }
-.hv-dest__imgs {
-  display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
-  grid-template-rows: 38mm;
-  gap: 2mm;
-  height: 38mm;
-  margin-bottom: 4mm;
-  overflow: hidden;
+.hv-dest__prose p:last-child {
+  margin-bottom: 0;
 }
-.hv-dest__imgs img,
-.hv-dest__imgs .img-fallback {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 1.6mm;
-  background: var(--hv-sage);
-}
-.hv-dest__text {
-  column-count: 2;
-  column-gap: 8mm;
-}
-.hv-dest__text p {
-  text-align: justify;
-  hyphens: auto;
+.hv-dest__lead {
+  padding-left: 3.2mm;
+  border-left: 0.7mm solid var(--accent);
+  color: var(--ink) !important;
 }
 
-/* Booking */
-.hv-keep {
-  break-inside: avoid;
-}
-.hv-two {
+/* Booking, Payment & Terms */
+.hv-booking {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: 1.15fr 0.85fr;
   gap: 10mm;
+  margin-bottom: 8mm;
+  break-inside: avoid;
 }
 .hv-facts {
   margin: 0;
 }
 .hv-facts div {
   display: grid;
-  grid-template-columns: 34mm 1fr;
+  grid-template-columns: 36mm 1fr;
   gap: 3mm;
-  padding: 2mm 0;
-  border-bottom: 0.25mm solid var(--hv-sand-soft);
+  padding: 2.4mm 0;
+  border-bottom: 0.25mm solid var(--line);
 }
 .hv-facts dt {
-  font-size: 6.6pt;
+  font-size: 6.4pt;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--hv-muted);
-  padding-top: 0.5mm;
+  color: var(--muted);
+  padding-top: 0.4mm;
 }
 .hv-facts dd {
   margin: 0;
   font-weight: 600;
+  color: var(--ink);
 }
-.hv-h3 {
-  font-size: 12pt !important;
-  margin-bottom: 3mm !important;
+.hv-pay-col h3 {
+  font-size: 12.5pt;
+  margin-bottom: 3.5mm;
 }
 .hv-pay {
   display: flex;
   align-items: center;
   gap: 4mm;
-  padding: 3mm 4mm;
+  padding: 3.5mm 4.5mm;
   margin-bottom: 2.5mm;
   border-radius: 2mm;
-  background: var(--hv-ivory);
-  border: 0.25mm solid var(--hv-sand-soft);
+  background: var(--tint);
+  border: 0.25mm solid #ddd6fe;
 }
 .hv-pay:first-of-type {
-  background: var(--hv-sage);
-  border-color: var(--hv-sage);
-  color: var(--hv-ivory);
+  background: var(--dark);
+  border-color: var(--dark);
+  color: #fff;
 }
 .hv-pay__pct {
   font-family: 'Playfair Display Variable', Georgia, serif;
-  font-size: 24pt;
+  font-size: 22pt;
   line-height: 1;
-  color: var(--hv-sage-deep);
+  color: var(--violet);
 }
 .hv-pay:first-of-type .hv-pay__pct {
-  color: var(--hv-ivory);
+  color: var(--soft);
 }
 .hv-pay__pct small {
-  font-size: 11pt;
+  font-size: 10pt;
 }
 .hv-pay strong {
   display: block;
-  font-size: 8.4pt;
+  font-size: 8.6pt;
 }
 .hv-pay em {
   font-style: normal;
@@ -714,23 +876,32 @@ useHead({
   opacity: 0.78;
 }
 
-/* Terms */
+.hv-terms {
+  padding-top: 6mm;
+  border-top: 0.4mm solid var(--dark);
+}
+.hv-terms > h3 {
+  font-size: 13pt;
+  margin-bottom: 3.5mm;
+  break-after: avoid;
+}
 .hv-terms__cols {
   column-count: 2;
   column-gap: 8mm;
   font-size: 7.4pt;
-  line-height: 1.5;
-  color: #3a4a46;
+  line-height: 1.52;
+  color: #3f3a52;
 }
 .hv-terms h4 {
-  font-size: 9pt;
+  font-family: 'Inter Variable', sans-serif;
+  font-size: 8pt;
+  font-weight: 700;
+  color: var(--dark);
   margin: 3mm 0 1mm;
   break-after: avoid;
 }
 .hv-terms__cols p {
   margin: 0 0 1.8mm;
-  text-align: justify;
-  hyphens: auto;
 }
 
 @media print {
