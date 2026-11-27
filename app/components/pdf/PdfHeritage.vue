@@ -3,13 +3,47 @@ import type { Itinerary } from '#shared/schemas/itinerary'
 import PdfRouteMap from './PdfRouteMap.vue'
 
 const props = defineProps<{ itinerary: Itinerary }>()
-const { it, t, brand, title, heroImage, groups, rangeLabel, bookingRows, paymentSteps, stats, today } = useItineraryView(
-  () => props.itinerary,
+const {
+  it,
+  t,
+  brand,
+  title,
+  heroImage,
+  groups,
+  rangeLabel,
+  fmtDate,
+  fmtMoney,
+  fmtNumber,
+  variationLabel,
+  pdfBookingRows,
+  paymentSteps,
+  cancellationSteps,
+  stats,
+  today,
+} = useItineraryView(() => props.itinerary)
+
+const hasPricingSection = computed(
+  () =>
+    Boolean(it.value.pricing) ||
+    it.value.variations.length > 0 ||
+    it.value.includes.length > 0 ||
+    it.value.excludes.length > 0,
 )
 
 const destDays = (key: string) => {
   const g = groups.value.filter((x) => x.key === key)
   return g.length ? rangeLabel(Math.min(...g.map((x) => x.from)), Math.max(...g.map((x) => x.to))) : ''
+}
+
+const stayPropertyForDay = (dayIndex: number) => {
+  const day = it.value.days[dayIndex]
+  if (!day?.propertyKey) return null
+  const prop = it.value.properties.find((p) => p.key === day.propertyKey)
+  if (!prop) return null
+  // Pick a distinct photo when staying multiple nights at the same property
+  const occurrence = it.value.days.slice(0, dayIndex).filter((d) => d.propertyKey === day.propertyKey).length
+  const thumb = prop.images.length ? prop.images[occurrence % prop.images.length]! : null
+  return { ...prop, thumb }
 }
 
 useHead({
@@ -73,7 +107,8 @@ useHead({
 
       <header class="hv-cover__top">
         <div class="hv-cover__brand">
-          <span class="hv-cover__mark">{{ brand.initials }}</span>
+          <img v-if="it.logo" :src="it.logo" :alt="brand.name" class="hv-cover__logo" />
+          <span v-else class="hv-cover__mark">{{ brand.initials }}</span>
           <span>{{ brand.name }}</span>
         </div>
         <span class="hv-cover__date">{{ today }}</span>
@@ -98,10 +133,6 @@ useHead({
         <div>
           <small>{{ t('stats.days') }}</small>
           <strong>{{ it.durationDays }} {{ t('stats.days') }} / {{ it.nights }} {{ t('stats.nights') }}</strong>
-        </div>
-        <div>
-          <small>{{ t('pdf.reference') }}</small>
-          <strong>{{ it.booking.reference }}</strong>
         </div>
       </footer>
     </section>
@@ -166,8 +197,11 @@ useHead({
 
           <div class="hv-day__body">
             <header class="hv-day__head">
-              <span v-if="d.destination" class="hv-day__dest">{{ d.destination }}</span>
+              <span v-if="d.destination || d.date" class="hv-day__dest">
+                <template v-if="d.date">{{ fmtDate(d.date) }}</template><template v-if="d.date && d.destination"> · </template>{{ d.destination }}
+              </span>
               <span v-if="d.stay" class="hv-day__stay">{{ t('journey.stay') }} · {{ d.stay }}</span>
+              <span v-if="d.mealPlan" class="hv-day__stay">{{ d.mealPlan }}</span>
             </header>
 
             <h3>{{ d.title }}</h3>
@@ -183,12 +217,24 @@ useHead({
                 <figcaption v-if="d.destination">{{ d.destination }}</figcaption>
               </figure>
             </div>
+
+            <div v-if="stayPropertyForDay(idx)" class="hv-day__prop">
+              <div class="hv-day__prop-body">
+                <strong>{{ t('journey.stay') }} · {{ stayPropertyForDay(idx)!.name }}</strong>
+                <p v-if="stayPropertyForDay(idx)!.paragraphs[0]">{{ stayPropertyForDay(idx)!.paragraphs[0] }}</p>
+              </div>
+              <div v-if="stayPropertyForDay(idx)!.images.length" class="hv-day__prop-imgs">
+                <div v-for="img in stayPropertyForDay(idx)!.images.slice(0, 3)" :key="img" class="hv-day__prop-img">
+                  <SafeImg :src="img" :alt="stayPropertyForDay(idx)!.name" eager />
+                </div>
+              </div>
+            </div>
           </div>
         </article>
       </section>
 
       <!-- CHAPTER 03: Crisp Mini-Gallery + Editorial Destination Profiles -->
-      <section class="hv-section hv-break">
+      <section v-if="it.destinations.length" class="hv-section hv-break">
         <div class="hv-chapter">
           <span class="hv-chapter__num">03</span>
           <div>
@@ -236,13 +282,160 @@ useHead({
             <h2>{{ t('exp.title') }}</h2>
           </div>
         </div>
-        <article v-for="e in it.experiences" :key="e.name" class="hv-dest">
-          <div class="hv-dest__head"><h3>{{ e.name }}</h3></div>
-          <p v-for="(p, i) in e.paragraphs" :key="i">{{ p }}</p>
+        <article
+          v-for="e in it.experiences"
+          :key="e.name"
+          class="hv-dest"
+          :class="{ 'hv-dest--noimg': !e.images.length }"
+        >
+          <div v-if="e.images.length" class="hv-dest__gallery">
+            <div class="hv-dest__main-img">
+              <SafeImg :src="e.images[0]" :alt="e.name" eager />
+            </div>
+            <div v-if="e.images.length > 1" class="hv-dest__sub-imgs">
+              <div v-for="img in e.images.slice(1, 3)" :key="img" class="hv-dest__thumb">
+                <SafeImg :src="img" :alt="e.name" eager />
+              </div>
+            </div>
+          </div>
+          <div class="hv-dest__content">
+            <div class="hv-dest__head"><h3>{{ e.name }}</h3></div>
+            <div v-if="e.paragraphs.length" class="hv-dest__prose">
+              <p v-for="(p, i) in e.paragraphs" :key="i">{{ p }}</p>
+            </div>
+          </div>
         </article>
       </section>
 
-      <!-- CHAPTER 04: Booking, Payment & Terms -->
+      <!-- Safari Vehicles (if any) -->
+      <section v-if="it.vehicles.length" class="hv-section">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">★</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('vehicles.kicker') }}</p>
+            <h2>{{ t('vehicles.title') }}</h2>
+          </div>
+        </div>
+        <article
+          v-for="v in it.vehicles"
+          :key="v.name"
+          class="hv-dest"
+          :class="{ 'hv-dest--noimg': !v.images.length || !v.paragraphs.length }"
+        >
+          <div v-if="v.images.length" class="hv-dest__gallery">
+            <div class="hv-dest__main-img">
+              <SafeImg :src="v.images[0]" :alt="v.name" eager />
+            </div>
+            <div v-if="v.images.length > 1" class="hv-dest__sub-imgs">
+              <div v-for="img in v.images.slice(1, 3)" :key="img" class="hv-dest__thumb">
+                <SafeImg :src="img" :alt="v.name" eager />
+              </div>
+            </div>
+          </div>
+          <div class="hv-dest__content">
+            <h3>{{ v.name }}</h3>
+            <div v-if="v.paragraphs.length" class="hv-dest__prose">
+              <p v-for="(p, i) in v.paragraphs" :key="i">{{ p }}</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Pricing & Inclusions (if any) -->
+      <section v-if="hasPricingSection" class="hv-section hv-break">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">★</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('pricing.kicker') }}</p>
+            <h2>{{ t('pricing.title') }}</h2>
+          </div>
+        </div>
+
+        <table v-if="it.pricing" class="hv-price-tbl">
+          <thead>
+            <tr>
+              <th>{{ t('pricing.type') }}</th>
+              <th>{{ t('pricing.pax') }}</th>
+              <th>{{ t('pricing.perPerson') }}</th>
+              <th>{{ t('pricing.amount') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(line, i) in it.pricing.lines" :key="i">
+              <td>{{ line.type }}</td>
+              <td>{{ line.pax || '—' }}</td>
+              <td>{{ fmtMoney(line.perPerson, it.pricing.currency) }}</td>
+              <td><strong>{{ fmtMoney(line.amount, it.pricing.currency) }}</strong></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr v-if="it.pricing.discount > 0">
+              <td colspan="3">{{ t('pricing.subtotal') }}</td>
+              <td>{{ fmtMoney(it.pricing.subtotal, it.pricing.currency) }}</td>
+            </tr>
+            <tr v-if="it.pricing.discount > 0">
+              <td colspan="3">{{ t('pricing.discount') }}</td>
+              <td>−{{ fmtMoney(it.pricing.discount, it.pricing.currency) }}</td>
+            </tr>
+            <tr class="hv-price-tbl__tot">
+              <td colspan="3">{{ t('pricing.total') }}</td>
+              <td>{{ fmtMoney(it.pricing.total, it.pricing.currency) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div v-if="it.variations.length" class="hv-var-box">
+          <h3>{{ t('pricing.variationsTitle') }} <span v-if="it.pricing">({{ it.pricing.currency }})</span></h3>
+          <table class="hv-var-tbl">
+            <thead>
+              <tr>
+                <th v-for="v in it.variations" :key="v.key">{{ variationLabel(v) }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td v-for="v in it.variations" :key="v.key">{{ fmtNumber(v.amount) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="it.includes.length || it.excludes.length" class="hv-inc" :class="{ 'hv-inc--one': !(it.includes.length && it.excludes.length) }">
+          <div v-if="it.includes.length" class="hv-inc__box">
+            <h3>{{ t('pricing.includes') }}</h3>
+            <ul><li v-for="(item, i) in it.includes" :key="i">{{ item }}</li></ul>
+          </div>
+          <div v-if="it.excludes.length" class="hv-inc__box">
+            <h3>{{ t('pricing.excludes') }}</h3>
+            <ul><li v-for="(item, i) in it.excludes" :key="i">{{ item }}</li></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Travel Notes (if any) -->
+      <section v-if="it.notes.length" class="hv-section">
+        <div class="hv-chapter">
+          <span class="hv-chapter__num">★</span>
+          <div>
+            <p class="hv-chapter__kicker">{{ t('notes.kicker') }}</p>
+            <h2>{{ t('notes.title') }}</h2>
+          </div>
+        </div>
+        <div v-for="note in it.notes" :key="note.title" class="hv-note">
+          <h3>{{ note.title }}</h3>
+          <div class="hv-terms__cols">
+            <template v-for="(b, i) in note.blocks" :key="i">
+              <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+              <ul v-else-if="b.type === 'list'" class="hv-ul">
+                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+              </ul>
+              <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHAPTER 04: Booking, Payment, Cancellation & Terms -->
       <section class="hv-section hv-break">
         <div class="hv-chapter">
           <span class="hv-chapter__num">04</span>
@@ -254,31 +447,64 @@ useHead({
 
         <div class="hv-booking">
           <dl class="hv-facts">
-            <div v-for="r in bookingRows" :key="r.label">
+            <div v-for="r in pdfBookingRows" :key="r.label">
               <dt>{{ r.label }}</dt>
               <dd>{{ r.value }}</dd>
             </div>
           </dl>
 
-          <div v-if="paymentSteps.length" class="hv-pay-col">
-            <h3>{{ t('payment.title') }}</h3>
-            <div v-for="(s, i) in paymentSteps" :key="i" class="hv-pay">
-              <span class="hv-pay__pct">{{ s.percentage }}<small>%</small></span>
-              <div>
-                <strong>{{ s.label }}</strong>
-                <em>{{ t('payment.ofTotal') }}</em>
+          <div v-if="paymentSteps.length || cancellationSteps.length" class="hv-pay-col">
+            <template v-if="paymentSteps.length">
+              <h3>{{ t('payment.title') }}</h3>
+              <div v-for="(s, i) in paymentSteps" :key="i" class="hv-pay">
+                <span class="hv-pay__pct">{{ s.percentage }}<small>%</small></span>
+                <div>
+                  <strong>{{ s.label }}</strong>
+                  <em>{{ t('payment.ofTotal') }}</em>
+                </div>
               </div>
-            </div>
+            </template>
+
+            <template v-if="cancellationSteps.length">
+              <h3 :class="{ 'hv-cancel-head': paymentSteps.length }">{{ t('cancellation.title') }}</h3>
+              <div v-for="(c, i) in cancellationSteps" :key="i" class="hv-pay hv-pay--cancel">
+                <span class="hv-pay__pct">{{ c.percentage }}<small>%</small></span>
+                <div>
+                  <strong>{{ c.label }}</strong>
+                  <em>{{ t('cancellation.fee') }}</em>
+                </div>
+              </div>
+            </template>
           </div>
         </div>
 
-        <div v-if="it.policies.terms.length" class="hv-terms">
+        <div v-if="it.policies.terms.length || it.policies.refund.length" class="hv-terms">
           <h3>{{ t('terms.title') }}</h3>
           <div class="hv-terms__cols">
-            <template v-for="(b, i) in it.policies.terms" :key="i">
+            <template v-for="(b, i) in it.policies.terms" :key="`t-${i}`">
               <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+              <ul v-else-if="b.type === 'list'" class="hv-ul">
+                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+              </ul>
               <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
             </template>
+            <template v-if="it.policies.refund.length">
+              <h4>{{ t('terms.refundTitle') }}</h4>
+              <template v-for="(b, i) in it.policies.refund" :key="`r-${i}`">
+                <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+                <ul v-else-if="b.type === 'list'" class="hv-ul">
+                  <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+                </ul>
+                <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
+              </template>
+            </template>
+          </div>
+        </div>
+
+        <div v-if="it.partners.length" class="hv-partners">
+          <p>{{ t('partners.title') }}</p>
+          <div>
+            <img v-for="p in it.partners" :key="p.name" :src="p.logo" :alt="p.name" />
           </div>
         </div>
       </section>
@@ -418,7 +644,8 @@ useHead({
 .hv-cover__folio {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 4mm;
   padding: 6mm 16mm 9mm;
   background: rgba(30, 16, 56, 0.88);
@@ -564,10 +791,9 @@ useHead({
   display: grid;
   grid-template-columns: 18mm 1fr;
   gap: 5.5mm;
-  margin: 0 0 8mm;
-  padding-bottom: 7.5mm;
+  margin: 0 0 6mm;
+  padding-bottom: 5.5mm;
   border-bottom: 0.3mm solid var(--line);
-  break-inside: avoid;
 }
 .hv-day:last-child {
   border-bottom: 0;
@@ -609,6 +835,7 @@ useHead({
   justify-content: space-between;
   gap: 2mm 4mm;
   margin-bottom: 1.8mm;
+  break-after: avoid;
 }
 .hv-day__dest {
   font-size: 6.6pt;
@@ -632,6 +859,7 @@ useHead({
   line-height: 1.2;
   margin-bottom: 3.5mm;
   color: var(--dark);
+  break-after: avoid;
 }
 .hv-day__split {
   display: grid;
@@ -667,12 +895,13 @@ useHead({
 }
 .hv-day__figure {
   margin: 0;
+  break-inside: avoid;
 }
 .hv-day__figure img,
 .hv-day__figure .img-fallback {
   display: block;
   width: 100%;
-  height: 46mm;
+  height: 38mm;
   object-fit: cover;
   border-radius: 1.8mm;
   background: var(--dark);
@@ -700,10 +929,9 @@ useHead({
   grid-template-columns: 64mm 1fr;
   gap: 6.5mm;
   align-items: start;
-  margin: 0 0 8.5mm;
-  padding-bottom: 8mm;
+  margin: 0 0 7mm;
+  padding-bottom: 6.5mm;
   border-bottom: 0.3mm solid var(--line);
-  break-inside: avoid;
 }
 .hv-dest--noimg {
   grid-template-columns: 1fr;
@@ -716,6 +944,7 @@ useHead({
 .hv-dest__gallery {
   display: grid;
   gap: 2mm;
+  break-inside: avoid;
 }
 .hv-dest__main-img {
   height: 44mm;
@@ -779,6 +1008,7 @@ useHead({
   line-height: 1.18;
   margin-bottom: 3mm;
   color: var(--dark);
+  break-after: avoid;
 }
 .hv-dest__head {
   display: flex;
@@ -786,6 +1016,7 @@ useHead({
   justify-content: space-between;
   gap: 4mm;
   margin-bottom: 3mm;
+  break-after: avoid;
 }
 .hv-dest__head h3 {
   font-size: 15.5pt;
@@ -902,6 +1133,193 @@ useHead({
 }
 .hv-terms__cols p {
   margin: 0 0 1.8mm;
+}
+
+.hv-cover__logo {
+  height: 9.5mm;
+  width: auto;
+  max-width: 28mm;
+  object-fit: contain;
+  border-radius: 1.5mm;
+  background: #fff;
+  padding: 0.8mm 1.5mm;
+}
+.hv-price-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 6mm;
+  font-size: 8.6pt;
+}
+.hv-price-tbl th,
+.hv-price-tbl td {
+  padding: 2.5mm 3mm;
+  border-bottom: 0.25mm solid var(--line);
+  text-align: left;
+}
+.hv-price-tbl th:nth-child(n + 2),
+.hv-price-tbl td:nth-child(n + 2) {
+  text-align: right;
+}
+.hv-price-tbl thead th {
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 6.4pt;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.hv-price-tbl__tot td {
+  background: var(--dark);
+  color: #fff;
+  font-weight: 700;
+  border-bottom: 0;
+}
+.hv-var-box {
+  margin-bottom: 6mm;
+  break-inside: avoid;
+}
+.hv-var-box h3 {
+  font-size: 10.5pt;
+  margin-bottom: 2mm;
+}
+.hv-var-box h3 span {
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-size: 7.2pt;
+  font-weight: 700;
+  color: var(--muted);
+}
+.hv-var-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.4pt;
+  font-variant-numeric: tabular-nums;
+}
+.hv-var-tbl th,
+.hv-var-tbl td {
+  padding: 2mm 1.2mm;
+  text-align: center;
+  border: 0.25mm solid var(--line);
+  white-space: nowrap;
+}
+.hv-var-tbl thead th {
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 6pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hv-var-tbl tbody td {
+  font-weight: 700;
+  color: var(--ink);
+}
+.hv-inc {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5mm;
+}
+.hv-inc--one {
+  grid-template-columns: 1fr;
+}
+.hv-inc__box {
+  padding: 4mm;
+  border-radius: 2mm;
+  background: var(--tint);
+  border: 0.25mm solid #ddd6fe;
+}
+.hv-inc__box h3 {
+  font-size: 11pt;
+  margin-bottom: 2.5mm;
+}
+.hv-inc__box ul,
+.hv-ul {
+  margin: 0 0 2mm;
+  padding-left: 4mm;
+  font-size: 7.6pt;
+  line-height: 1.48;
+}
+.hv-inc__box li,
+.hv-ul li {
+  margin-bottom: 1mm;
+}
+.hv-note {
+  margin-bottom: 5mm;
+}
+.hv-note > h3 {
+  font-size: 12pt;
+  margin-bottom: 2.5mm;
+}
+.hv-cancel-head {
+  margin-top: 4mm !important;
+}
+.hv-pay--cancel .hv-pay__pct {
+  color: #b45309;
+}
+.hv-partners {
+  margin-top: 6mm;
+  padding-top: 4mm;
+  border-top: 0.25mm solid var(--line);
+  text-align: center;
+  break-inside: avoid;
+}
+.hv-partners p {
+  font-size: 6.2pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2.5mm;
+}
+.hv-partners div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4mm;
+}
+.hv-partners img {
+  height: 9mm;
+  width: auto;
+  max-width: 24mm;
+  object-fit: contain;
+}
+
+.hv-day__prop {
+  display: grid;
+  gap: 2.5mm;
+  margin-top: 3.5mm;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  break-inside: avoid;
+}
+.hv-day__prop-imgs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+}
+.hv-day__prop-img {
+  height: 20mm;
+  border-radius: 1.2mm;
+  overflow: hidden;
+  background: var(--dark);
+}
+.hv-day__prop-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hv-day__prop-body strong {
+  display: block;
+  font-size: 8.2pt;
+  color: var(--dark);
+  margin-bottom: 1mm;
+}
+.hv-day__prop-body p {
+  font-size: 7.4pt;
+  line-height: 1.48;
+  margin: 0;
+  color: #4b4560;
 }
 
 @media print {

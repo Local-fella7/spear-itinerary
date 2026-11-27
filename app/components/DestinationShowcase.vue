@@ -6,6 +6,7 @@ const { it, t, groups, rangeLabel } = useItineraryView(() => props.itinerary)
 const { show } = useLightbox()
 
 const openKey = ref<string | null>(null)
+const activePhotoIndex = ref(0)
 
 const openIndex = computed(() =>
   openKey.value ? it.value.destinations.findIndex((d) => d.key === openKey.value) : -1,
@@ -37,6 +38,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 watch(openKey, (val) => {
+  activePhotoIndex.value = 0
   if (import.meta.client) {
     document.body.style.overflow = val ? 'hidden' : ''
   }
@@ -137,10 +139,10 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     class="dest-drawer__hero"
-                    :aria-label="`${activeDest.name} lead photo`"
-                    @click="show(activeDest.images, 0, activeDest.name)"
+                    :aria-label="`${activeDest.name} photo ${activePhotoIndex + 1}`"
+                    @click="show(activeDest.images, activePhotoIndex, activeDest.name)"
                   >
-                    <SafeImg :src="activeDest.images[0]" :alt="activeDest.name" />
+                    <SafeImg :src="activeDest.images[activePhotoIndex] ?? activeDest.images[0]" :alt="activeDest.name" />
                     <span class="dest-drawer__hero-pill">
                       <AppIcon name="expand" /> {{ t('dest.viewAllPhotos', { n: activeDest.images.length }) }}
                     </span>
@@ -148,11 +150,14 @@ onBeforeUnmount(() => {
 
                   <div v-if="activeDest.images.length > 1" class="dest-drawer__thumbs">
                     <button
-                      v-for="(img, i) in activeDest.images.slice(1, 5)"
+                      v-for="(img, i) in activeDest.images"
                       :key="img"
                       type="button"
-                      :aria-label="`${activeDest.name} photo ${i + 2}`"
-                      @click="show(activeDest.images, i + 1, activeDest.name)"
+                      :class="{ 'is-active': activePhotoIndex === i }"
+                      :aria-label="`${activeDest.name} photo ${i + 1}`"
+                      @mouseenter="activePhotoIndex = i"
+                      @focus="activePhotoIndex = i"
+                      @click="show(activeDest.images, i, activeDest.name)"
                     >
                       <SafeImg :src="img" :alt="activeDest.name" />
                     </button>

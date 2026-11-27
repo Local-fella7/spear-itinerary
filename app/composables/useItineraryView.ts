@@ -1,6 +1,6 @@
 import { getBrand } from '#shared/brands'
 import { LOCALES } from '#shared/i18n/messages'
-import type { Itinerary } from '#shared/schemas/itinerary'
+import type { Itinerary, PriceVariation } from '#shared/schemas/itinerary'
 
 /** Everything the web view and the PDF templates derive from a normalized itinerary, in one place. */
 export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
@@ -16,7 +16,7 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     }),
   )
 
-  const heroImage = computed(() => it.value.banners[0] ?? it.value.days.find((d) => d.image)?.image ?? null)
+  const heroImage = computed(() => it.value.banners[0] ?? null)
 
   /** Consecutive days spent in the same destination, e.g. Maasai Mara · Days 1–2 */
   const groups = computed(() => {
@@ -37,32 +37,73 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     const v = value.trim()
     if (!v) return ''
     if (/^tba$/i.test(v)) return t.value('booking.tba')
+    let iso = ''
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
-      const d = new Date(`${v}T12:00:00Z`)
+      iso = v
+    } else {
+      const dmy = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+      if (dmy) iso = `${dmy[3]}-${dmy[2]}-${dmy[1]}`
+    }
+    if (iso) {
+      const d = new Date(`${iso}T12:00:00Z`)
       if (!Number.isNaN(d.getTime())) {
-        return new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d)
+        return new Intl.DateTimeFormat(locale.value, {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(d)
       }
     }
     return v
   }
 
+  const fmtMoney = (amount: number, currency = 'USD') => {
+    try {
+      return new Intl.NumberFormat(locale.value, {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(amount)
+    } catch {
+      return `${currency} ${amount.toFixed(2)}`
+    }
+  }
+
+  const fmtNumber = (amount: number) =>
+    new Intl.NumberFormat(locale.value, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount)
+
+  const variationLabel = (v: PriceVariation) => {
+    if (v.kind === 'pax' && v.pax != null) return t.value('pricing.paxCount', { n: v.pax })
+    if (v.kind === 'srs') return t.value('pricing.srs')
+    if (v.kind === 'trr') return t.value('pricing.trr')
+    return v.key
+  }
+
   const bookingRows = computed(() => {
     const b = it.value.booking
     const rows = [
-      { label: t.value('booking.name'), value: b.name },
-      { label: t.value('booking.guests'), value: b.travelers ? String(b.travelers) : '' },
-      { label: t.value('booking.arrival'), value: fmtDate(b.arrivalDate) },
-      { label: t.value('booking.departure'), value: fmtDate(b.departureDate) },
-      { label: t.value('booking.arrivalPoint'), value: b.arrivalPoint },
-      { label: t.value('booking.departurePoint'), value: b.departurePoint },
+      { key: 'name', label: t.value('booking.name'), value: b.name },
+      { key: 'guests', label: t.value('booking.guests'), value: b.travelers ? String(b.travelers) : '' },
+      { key: 'arrival', label: t.value('booking.arrival'), value: fmtDate(b.arrivalDate) },
+      { key: 'departure', label: t.value('booking.departure'), value: fmtDate(b.departureDate) },
+      { key: 'arrivalPoint', label: t.value('booking.arrivalPoint'), value: b.arrivalPoint },
+      { key: 'departurePoint', label: t.value('booking.departurePoint'), value: b.departurePoint },
       {
+        key: 'channel',
         label: t.value('booking.channel'),
         value: /^direct$/i.test(b.channel) ? t.value('booking.direct') : b.channel,
       },
-      { label: t.value('booking.reference'), value: b.reference },
+      { key: 'reference', label: t.value('booking.reference'), value: b.reference },
     ]
     return rows.filter((r) => r.value)
   })
+
+  const pdfBookingRows = computed(() => bookingRows.value.filter((r) => r.key !== 'reference'))
 
   const paymentSteps = computed(() =>
     it.value.policies.payment.map((p) => ({
@@ -71,6 +112,14 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
         p.trigger === 'confirmation'
           ? t.value('payment.onConfirmation')
           : t.value('payment.daysBefore', { n: p.days ?? 0 }),
+    })),
+  )
+
+  const cancellationSteps = computed(() =>
+    it.value.policies.cancellation.map((c) => ({
+      percentage: c.percentage,
+      days: c.days,
+      label: t.value('cancellation.daysBefore', { n: c.days }),
     })),
   )
 
@@ -97,5 +146,25 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
   )
 
-  return { lang, t, it, brand, title, heroImage, groups, rangeLabel, fmtDate, bookingRows, paymentSteps, stats, mapUrl, today }
+  return {
+    lang,
+    t,
+    it,
+    brand,
+    title,
+    heroImage,
+    groups,
+    rangeLabel,
+    fmtDate,
+    fmtMoney,
+    fmtNumber,
+    variationLabel,
+    bookingRows,
+    pdfBookingRows,
+    paymentSteps,
+    cancellationSteps,
+    stats,
+    mapUrl,
+    today,
+  }
 }

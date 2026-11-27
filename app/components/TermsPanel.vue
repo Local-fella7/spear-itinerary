@@ -21,11 +21,27 @@ const { it, t } = useItineraryView(() => props.itinerary)
         <AppIcon name="chevronDown" />
       </summary>
       <div class="terms__body">
-        <template v-for="(b, i) in it.policies.terms" :key="i">
+        <template v-for="(b, i) in it.policies.terms" :key="`t-${i}`">
           <h3 v-if="b.type === 'heading'">{{ b.text }}</h3>
+          <ul v-else-if="b.type === 'list'" class="terms__list">
+            <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+          </ul>
           <p v-else>
             <strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}
           </p>
+        </template>
+
+        <template v-if="it.policies.refund.length">
+          <h3 class="terms__refund-head">{{ t('terms.refundTitle') }}</h3>
+          <template v-for="(b, i) in it.policies.refund" :key="`r-${i}`">
+            <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+            <ul v-else-if="b.type === 'list'" class="terms__list">
+              <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+            </ul>
+            <p v-else>
+              <strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}
+            </p>
+          </template>
         </template>
       </div>
     </details>

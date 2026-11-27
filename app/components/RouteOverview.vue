@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Itinerary } from '#shared/schemas/itinerary'
+import type { Itinerary, RouteStop } from '#shared/schemas/itinerary'
 
 const props = defineProps<{ itinerary: Itinerary }>()
 const { it, t, groups, rangeLabel } = useItineraryView(() => props.itinerary)
@@ -10,17 +10,16 @@ const mappedStops = computed(() =>
 const hasMap = computed(() => mappedStops.value.length >= 2)
 const activeStopIndex = ref<number | null>(null)
 
-function stayForGroup(from: number, to: number) {
-  const stays = new Set<string>()
+function destinationForStop(stop: RouteStop) {
+  if (stop.fromDay == null) return ''
+  const to = stop.toDay ?? stop.fromDay
+  const dests = new Set<string>()
   for (const d of it.value.days) {
-    if (d.number >= from && d.number <= to && d.stay) stays.add(d.stay)
+    if (d.number >= stop.fromDay && d.number <= to && d.destination) {
+      if (d.destination.toLowerCase() !== stop.name.toLowerCase()) dests.add(d.destination)
+    }
   }
-  return Array.from(stays).slice(0, 2).join(' · ')
-}
-
-function selectGroup(groupName: string, index: number) {
-  const match = mappedStops.value.findIndex((s) => s.name.toLowerCase() === groupName.toLowerCase())
-  activeStopIndex.value = match >= 0 ? match : Math.min(index, mappedStops.value.length - 1)
+  return Array.from(dests).slice(0, 2).join(' · ')
 }
 </script>
 
@@ -40,23 +39,25 @@ function selectGroup(groupName: string, index: number) {
       <aside class="route-card">
         <div class="route-card__head">
           <strong><AppIcon name="compass" /> {{ t('pdf.route') }}</strong>
-          <span>{{ t('overview.stopsCount', { n: groups.length || mappedStops.length }) }}</span>
+          <span>{{ t('overview.stopsCount', { n: mappedStops.length }) }}</span>
         </div>
 
-        <ol v-if="groups.length" class="route-list">
-          <li v-for="(g, i) in groups" :key="`${g.key}-${i}`" class="route-list__item">
+        <ol class="route-list">
+          <li v-for="(stop, i) in mappedStops" :key="`${stop.name}-${i}`" class="route-list__item">
             <button
               type="button"
               class="route-list__btn"
               :class="{ active: activeStopIndex === i }"
-              @click="selectGroup(g.name, i)"
+              @click="activeStopIndex = i"
             >
               <span class="route-list__dot">{{ String(i + 1).padStart(2, '0') }}</span>
               <span class="route-list__info">
-                <h3>{{ g.name }}</h3>
-                <div class="route-list__days">{{ rangeLabel(g.from, g.to) }}</div>
-                <div v-if="stayForGroup(g.from, g.to)" class="route-list__stay">
-                  <AppIcon name="bed" /> {{ stayForGroup(g.from, g.to) }}
+                <h3>{{ stop.name }}</h3>
+                <div v-if="stop.fromDay != null && stop.toDay != null" class="route-list__days">
+                  {{ rangeLabel(stop.fromDay, stop.toDay) }}
+                </div>
+                <div v-if="destinationForStop(stop)" class="route-list__stay">
+                  <AppIcon name="pin" /> {{ destinationForStop(stop) }}
                 </div>
               </span>
             </button>

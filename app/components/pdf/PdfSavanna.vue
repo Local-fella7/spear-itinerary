@@ -3,13 +3,46 @@ import type { Itinerary } from '#shared/schemas/itinerary'
 import PdfRouteMap from './PdfRouteMap.vue'
 
 const props = defineProps<{ itinerary: Itinerary }>()
-const { it, t, brand, title, heroImage, groups, rangeLabel, bookingRows, paymentSteps, stats, today } = useItineraryView(
-  () => props.itinerary,
+const {
+  it,
+  t,
+  brand,
+  title,
+  heroImage,
+  groups,
+  rangeLabel,
+  fmtDate,
+  fmtMoney,
+  fmtNumber,
+  variationLabel,
+  pdfBookingRows,
+  paymentSteps,
+  cancellationSteps,
+  stats,
+  today,
+} = useItineraryView(() => props.itinerary)
+
+const hasPricingSection = computed(
+  () =>
+    Boolean(it.value.pricing) ||
+    it.value.variations.length > 0 ||
+    it.value.includes.length > 0 ||
+    it.value.excludes.length > 0,
 )
 
 const destDays = (key: string) => {
   const g = groups.value.filter((x) => x.key === key)
   return g.length ? rangeLabel(Math.min(...g.map((x) => x.from)), Math.max(...g.map((x) => x.to))) : ''
+}
+
+const stayPropertyForDay = (dayIndex: number) => {
+  const day = it.value.days[dayIndex]
+  if (!day?.propertyKey) return null
+  const prop = it.value.properties.find((p) => p.key === day.propertyKey)
+  if (!prop) return null
+  const occurrence = it.value.days.slice(0, dayIndex).filter((d) => d.propertyKey === day.propertyKey).length
+  const thumb = prop.images.length ? prop.images[occurrence % prop.images.length]! : null
+  return { ...prop, thumb }
 }
 
 useHead({
@@ -54,13 +87,14 @@ useHead({
       <div class="sv-cover__photo">
         <SafeImg :src="heroImage" :alt="title" eager />
         <header class="sv-cover__brand">
-          <span class="sv-mark">{{ brand.initials }}</span>
+          <img v-if="it.logo" :src="it.logo" :alt="brand.name" class="sv-logo" />
+          <span v-else class="sv-mark">{{ brand.initials }}</span>
           <span>{{ brand.name }}</span>
         </header>
       </div>
 
       <div class="sv-cover__panel">
-        <p class="sv-eyebrow">{{ t('hero.eyebrow') }} · {{ it.booking.reference }}</p>
+        <p class="sv-eyebrow">{{ t('hero.eyebrow') }}</p>
         <h1>{{ title }}</h1>
         <div class="sv-bar" />
         <p v-if="it.coverNote" class="sv-lead">{{ it.coverNote }}</p>
@@ -106,28 +140,51 @@ useHead({
           <h2>{{ t('journey.title') }}</h2>
         </div>
 
-        <article v-for="d in it.days" :key="d.number" class="sv-day" :class="{ 'sv-day--noimg': !d.image }">
-          <div v-if="d.image" class="sv-day__photo">
-            <SafeImg :src="d.image" :alt="d.title" eager />
-            <span class="sv-day__num">{{ String(d.number).padStart(2, '0') }}</span>
+        <article
+          v-for="(d, idx) in it.days"
+          :key="d.number"
+          class="sv-day"
+          :class="{ 'sv-day--noimg': !d.image && !stayPropertyForDay(idx)?.thumb }"
+        >
+          <div v-if="d.image || stayPropertyForDay(idx)?.thumb" class="sv-day__media">
+            <div v-if="d.image" class="sv-day__photo">
+              <SafeImg :src="d.image" :alt="d.title" eager />
+              <span class="sv-day__num">{{ String(d.number).padStart(2, '0') }}</span>
+            </div>
+            <figure v-if="stayPropertyForDay(idx)?.thumb" class="sv-day__stay-photo">
+              <SafeImg :src="stayPropertyForDay(idx)!.thumb!" :alt="stayPropertyForDay(idx)!.name" eager />
+              <figcaption>{{ stayPropertyForDay(idx)!.name }}</figcaption>
+            </figure>
           </div>
 
           <div class="sv-day__copy">
             <p class="sv-day__loc">
-              {{ t('journey.day', { n: d.number }) }}<template v-if="d.destination"> · {{ d.destination }}</template>
+              {{ t('journey.day', { n: d.number }) }}<template v-if="d.date"> · {{ fmtDate(d.date) }}</template><template v-if="d.destination"> · {{ d.destination }}</template>
             </p>
             <h3>{{ d.title }}</h3>
             <p v-for="(p, i) in d.paragraphs" :key="i">{{ p }}</p>
-            <div v-if="d.stay || d.endOfSafari" class="sv-day__foot">
+            <div v-if="d.stay || d.mealPlan || d.endOfSafari" class="sv-day__foot">
               <span v-if="d.stay" class="sv-stay">{{ t('journey.stay') }}: {{ d.stay }}</span>
+              <span v-if="d.mealPlan" class="sv-stay">{{ d.mealPlan }}</span>
               <span v-if="d.endOfSafari" class="sv-end">{{ t('journey.endOfSafari') }}</span>
+            </div>
+            <div v-if="stayPropertyForDay(idx)" class="sv-day__prop">
+              <div class="sv-day__prop-body">
+                <strong>{{ t('journey.stay') }} · {{ stayPropertyForDay(idx)!.name }}</strong>
+                <p v-if="stayPropertyForDay(idx)!.paragraphs[0]">{{ stayPropertyForDay(idx)!.paragraphs[0] }}</p>
+              </div>
+              <div v-if="stayPropertyForDay(idx)!.images.length" class="sv-day__prop-imgs">
+                <div v-for="img in stayPropertyForDay(idx)!.images.slice(0, 3)" :key="img" class="sv-day__prop-img">
+                  <SafeImg :src="img" :alt="stayPropertyForDay(idx)!.name" eager />
+                </div>
+              </div>
             </div>
           </div>
         </article>
       </section>
 
       <!-- Destinations -->
-      <section class="sv-section sv-break">
+      <section v-if="it.destinations.length" class="sv-section sv-break">
         <div class="sv-band">
           <p class="sv-band__kicker">{{ t('dest.kicker') }}</p>
           <h2>{{ t('dest.title') }}</h2>
@@ -152,9 +209,115 @@ useHead({
           <h2>{{ t('exp.title') }}</h2>
         </div>
         <article v-for="e in it.experiences" :key="e.name" class="sv-dest">
+          <div v-if="e.images.length" class="sv-mosaic" :class="{ 'sv-mosaic--one': e.images.length === 1 }">
+            <SafeImg v-for="img in e.images.slice(0, 3)" :key="img" :src="img" :alt="e.name" eager />
+          </div>
           <div class="sv-dest__head"><h3>{{ e.name }}</h3></div>
           <p v-for="(p, i) in e.paragraphs" :key="i">{{ p }}</p>
         </article>
+      </section>
+
+      <!-- Safari Vehicles -->
+      <section v-if="it.vehicles.length" class="sv-section">
+        <div class="sv-band">
+          <p class="sv-band__kicker">{{ t('vehicles.kicker') }}</p>
+          <h2>{{ t('vehicles.title') }}</h2>
+        </div>
+        <article v-for="v in it.vehicles" :key="v.name" class="sv-dest">
+          <div v-if="v.images.length" class="sv-mosaic" :class="{ 'sv-mosaic--one': v.images.length === 1 }">
+            <SafeImg v-for="img in v.images.slice(0, 3)" :key="img" :src="img" :alt="v.name" eager />
+          </div>
+          <div class="sv-dest__head"><h3>{{ v.name }}</h3></div>
+          <p v-for="(p, i) in v.paragraphs" :key="i">{{ p }}</p>
+        </article>
+      </section>
+
+      <!-- Pricing & Inclusions -->
+      <section v-if="hasPricingSection" class="sv-section sv-break">
+        <div class="sv-band">
+          <p class="sv-band__kicker">{{ t('pricing.kicker') }}</p>
+          <h2>{{ t('pricing.title') }}</h2>
+        </div>
+
+        <table v-if="it.pricing" class="sv-price-tbl">
+          <thead>
+            <tr>
+              <th>{{ t('pricing.type') }}</th>
+              <th>{{ t('pricing.pax') }}</th>
+              <th>{{ t('pricing.perPerson') }}</th>
+              <th>{{ t('pricing.amount') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(line, i) in it.pricing.lines" :key="i">
+              <td>{{ line.type }}</td>
+              <td>{{ line.pax || '—' }}</td>
+              <td>{{ fmtMoney(line.perPerson, it.pricing.currency) }}</td>
+              <td><strong>{{ fmtMoney(line.amount, it.pricing.currency) }}</strong></td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr v-if="it.pricing.discount > 0">
+              <td colspan="3">{{ t('pricing.subtotal') }}</td>
+              <td>{{ fmtMoney(it.pricing.subtotal, it.pricing.currency) }}</td>
+            </tr>
+            <tr v-if="it.pricing.discount > 0">
+              <td colspan="3">{{ t('pricing.discount') }}</td>
+              <td>−{{ fmtMoney(it.pricing.discount, it.pricing.currency) }}</td>
+            </tr>
+            <tr class="sv-price-tbl__tot">
+              <td colspan="3">{{ t('pricing.total') }}</td>
+              <td>{{ fmtMoney(it.pricing.total, it.pricing.currency) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div v-if="it.variations.length" class="sv-var-box">
+          <h3>{{ t('pricing.variationsTitle') }} <span v-if="it.pricing">({{ it.pricing.currency }})</span></h3>
+          <table class="sv-var-tbl">
+            <thead>
+              <tr>
+                <th v-for="v in it.variations" :key="v.key">{{ variationLabel(v) }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td v-for="v in it.variations" :key="v.key">{{ fmtNumber(v.amount) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="it.includes.length || it.excludes.length" class="sv-inc" :class="{ 'sv-inc--one': !(it.includes.length && it.excludes.length) }">
+          <div v-if="it.includes.length" class="sv-inc__box">
+            <h3>{{ t('pricing.includes') }}</h3>
+            <ul><li v-for="(item, i) in it.includes" :key="i">{{ item }}</li></ul>
+          </div>
+          <div v-if="it.excludes.length" class="sv-inc__box">
+            <h3>{{ t('pricing.excludes') }}</h3>
+            <ul><li v-for="(item, i) in it.excludes" :key="i">{{ item }}</li></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Travel Notes -->
+      <section v-if="it.notes.length" class="sv-section">
+        <div class="sv-band">
+          <p class="sv-band__kicker">{{ t('notes.kicker') }}</p>
+          <h2>{{ t('notes.title') }}</h2>
+        </div>
+        <div v-for="note in it.notes" :key="note.title" class="sv-note">
+          <h3>{{ note.title }}</h3>
+          <div class="sv-terms__cols">
+            <template v-for="(b, i) in note.blocks" :key="i">
+              <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+              <ul v-else-if="b.type === 'list'" class="sv-ul">
+                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+              </ul>
+              <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
+            </template>
+          </div>
+        </div>
       </section>
 
       <!-- Booking + Dark-Indigo Payment Showcase -->
@@ -165,7 +328,7 @@ useHead({
         </div>
 
         <dl class="sv-tiles">
-          <div v-for="r in bookingRows" :key="r.label">
+          <div v-for="r in pdfBookingRows" :key="r.label">
             <dt>{{ r.label }}</dt>
             <dd>{{ r.value }}</dd>
           </div>
@@ -179,13 +342,43 @@ useHead({
           </div>
         </div>
 
-        <div v-if="it.policies.terms.length" class="sv-terms">
+        <div v-if="cancellationSteps.length" class="sv-cancel">
+          <h3>{{ t('cancellation.title') }}</h3>
+          <div class="sv-cancel__row">
+            <div v-for="(c, i) in cancellationSteps" :key="i">
+              <strong>{{ c.percentage }}%</strong>
+              <span>{{ c.label }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="it.policies.terms.length || it.policies.refund.length" class="sv-terms">
           <h3>{{ t('terms.title') }}</h3>
           <div class="sv-terms__cols">
-            <template v-for="(b, i) in it.policies.terms" :key="i">
+            <template v-for="(b, i) in it.policies.terms" :key="`t-${i}`">
               <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+              <ul v-else-if="b.type === 'list'" class="sv-ul">
+                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+              </ul>
               <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
             </template>
+            <template v-if="it.policies.refund.length">
+              <h4>{{ t('terms.refundTitle') }}</h4>
+              <template v-for="(b, i) in it.policies.refund" :key="`r-${i}`">
+                <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
+                <ul v-else-if="b.type === 'list'" class="sv-ul">
+                  <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
+                </ul>
+                <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
+              </template>
+            </template>
+          </div>
+        </div>
+
+        <div v-if="it.partners.length" class="sv-partners">
+          <p>{{ t('partners.title') }}</p>
+          <div>
+            <img v-for="p in it.partners" :key="p.name" :src="p.logo" :alt="p.name" />
           </div>
         </div>
       </section>
@@ -432,10 +625,9 @@ useHead({
   display: grid;
   grid-template-columns: 66mm 1fr;
   gap: 6.5mm;
-  padding-bottom: 7mm;
-  margin-bottom: 7mm;
+  padding-bottom: 5.5mm;
+  margin-bottom: 5.5mm;
   border-bottom: 0.3mm solid var(--line);
-  break-inside: avoid;
 }
 .sv-day:last-child {
   border-bottom: 0;
@@ -445,12 +637,39 @@ useHead({
 .sv-day--noimg {
   grid-template-columns: 1fr;
 }
+.sv-day__media {
+  display: grid;
+  gap: 2.8mm;
+  align-self: start;
+}
 .sv-day__photo {
   position: relative;
-  min-height: 52mm;
+  height: 44mm;
   border-radius: 2mm;
   overflow: hidden;
   background: var(--dark);
+  break-inside: avoid;
+}
+.sv-day__stay-photo {
+  margin: 0;
+  break-inside: avoid;
+}
+.sv-day__stay-photo img,
+.sv-day__stay-photo .img-fallback {
+  display: block;
+  width: 100%;
+  height: 36mm;
+  object-fit: cover;
+  border-radius: 2mm;
+  background: var(--dark);
+}
+.sv-day__stay-photo figcaption {
+  margin-top: 1.2mm;
+  font-size: 6.2pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .sv-day__photo img,
 .sv-day__photo .img-fallback {
@@ -480,12 +699,14 @@ useHead({
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--violet) !important;
+  break-after: avoid;
 }
 .sv-day__copy h3 {
   font-size: 13.2pt;
   font-weight: 800;
   line-height: 1.2;
   margin-bottom: 2.5mm;
+  break-after: avoid;
 }
 .sv-day__foot {
   display: flex;
@@ -514,10 +735,9 @@ useHead({
 
 /* Destinations */
 .sv-dest {
-  margin: 0 0 8mm;
-  padding-bottom: 6mm;
+  margin: 0 0 7mm;
+  padding-bottom: 5.5mm;
   border-bottom: 0.3mm solid var(--line);
-  break-inside: avoid;
 }
 .sv-dest:last-child {
   border-bottom: 0;
@@ -526,9 +746,11 @@ useHead({
 .sv-mosaic {
   display: grid;
   grid-template-columns: 1.8fr 1fr;
-  grid-template-rows: 28mm 28mm;
+  grid-template-rows: 26mm 26mm;
   gap: 1.8mm;
   margin-bottom: 4mm;
+  break-inside: avoid;
+  break-after: avoid;
 }
 .sv-mosaic--one {
   grid-template-columns: 1fr;
@@ -551,6 +773,7 @@ useHead({
   justify-content: space-between;
   gap: 4mm;
   margin-bottom: 2.2mm;
+  break-after: avoid;
 }
 .sv-dest__head h3 {
   font-size: 14.5pt;
@@ -658,6 +881,221 @@ useHead({
 }
 .sv-terms__cols p {
   margin: 0 0 1.8mm;
+}
+
+.sv-logo {
+  height: 7.5mm;
+  width: auto;
+  max-width: 24mm;
+  object-fit: contain;
+  border-radius: 1mm;
+  background: #fff;
+  padding: 0.6mm 1.2mm;
+}
+.sv-price-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 6mm;
+  font-size: 8.4pt;
+}
+.sv-price-tbl th,
+.sv-price-tbl td {
+  padding: 2.4mm 3mm;
+  border-bottom: 0.25mm solid var(--line);
+  text-align: left;
+}
+.sv-price-tbl th:nth-child(n + 2),
+.sv-price-tbl td:nth-child(n + 2) {
+  text-align: right;
+}
+.sv-price-tbl thead th {
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 6.4pt;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.sv-price-tbl__tot td {
+  background: var(--dark);
+  color: #fff;
+  font-weight: 800;
+  border-bottom: 0;
+}
+.sv-inc {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5mm;
+}
+.sv-inc--one {
+  grid-template-columns: 1fr;
+}
+.sv-inc__box {
+  padding: 4mm;
+  border-radius: 2mm;
+  background: var(--tint);
+  border: 0.25mm solid #ddd6fe;
+}
+.sv-inc__box h3 {
+  font-size: 10pt;
+  font-weight: 800;
+  margin-bottom: 2.5mm;
+}
+.sv-inc__box ul,
+.sv-ul {
+  margin: 0 0 2mm;
+  padding-left: 4mm;
+  font-size: 7.6pt;
+  line-height: 1.48;
+}
+.sv-inc__box li,
+.sv-ul li {
+  margin-bottom: 1mm;
+}
+.sv-note {
+  margin-bottom: 5mm;
+}
+.sv-note > h3 {
+  font-size: 11pt;
+  font-weight: 800;
+  margin-bottom: 2.5mm;
+}
+.sv-cancel {
+  margin-bottom: 6mm;
+  break-inside: avoid;
+}
+.sv-cancel > h3 {
+  font-size: 10pt;
+  font-weight: 800;
+  margin-bottom: 2.5mm;
+}
+.sv-cancel__row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2.5mm;
+}
+.sv-cancel__row div {
+  padding: 3mm 4mm;
+  border-radius: 2mm;
+  background: var(--tint);
+  border-left: 1mm solid #b45309;
+}
+.sv-cancel__row strong {
+  display: block;
+  font-size: 14pt;
+  font-weight: 800;
+  color: #b45309;
+}
+.sv-cancel__row span {
+  font-size: 7.4pt;
+  color: var(--ink);
+}
+.sv-partners {
+  margin-top: 6mm;
+  padding-top: 4mm;
+  border-top: 0.25mm solid var(--line);
+  text-align: center;
+  break-inside: avoid;
+}
+.sv-partners p {
+  font-size: 6.2pt;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2.5mm;
+}
+.sv-partners div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4mm;
+}
+.sv-partners img {
+  height: 9mm;
+  width: auto;
+  max-width: 24mm;
+  object-fit: contain;
+}
+
+.sv-day__prop {
+  display: grid;
+  gap: 2.2mm;
+  margin-top: 3mm;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  break-inside: avoid;
+}
+.sv-day__prop-imgs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+}
+.sv-day__prop-img {
+  height: 19mm;
+  border-radius: 1.2mm;
+  overflow: hidden;
+  background: var(--dark);
+}
+.sv-day__prop-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sv-day__prop-body strong {
+  display: block;
+  font-size: 8pt;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 0.8mm;
+}
+.sv-day__prop-body p {
+  font-size: 7.2pt;
+  line-height: 1.45;
+  margin: 0;
+  color: #4b4560;
+}
+.sv-var-box {
+  margin-bottom: 6mm;
+  break-inside: avoid;
+}
+.sv-var-box h3 {
+  font-size: 10pt;
+  font-weight: 800;
+  margin-bottom: 2mm;
+}
+.sv-var-box h3 span {
+  font-size: 7.2pt;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sv-var-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.4pt;
+  font-variant-numeric: tabular-nums;
+}
+.sv-var-tbl th,
+.sv-var-tbl td {
+  padding: 2mm 1.2mm;
+  text-align: center;
+  border: 0.25mm solid var(--line);
+  white-space: nowrap;
+}
+.sv-var-tbl thead th {
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 6pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sv-var-tbl tbody td {
+  font-weight: 700;
+  color: var(--ink);
 }
 
 @media print {

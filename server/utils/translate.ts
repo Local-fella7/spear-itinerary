@@ -72,7 +72,7 @@ function parseTranslatedArray(text: string, expectedLength: number): string[] {
   return parsed
 }
 
-function chunkTexts(texts: string[], maxItems = 20, maxChars = 6000): string[][] {
+function chunkTexts(texts: string[], maxItems = 45, maxChars = 12_000): string[][] {
   const chunks: string[][] = []
   let current: string[] = []
   let size = 0
@@ -89,12 +89,27 @@ function chunkTexts(texts: string[], maxItems = 20, maxChars = 6000): string[][]
   return chunks
 }
 
+const MAX_CONCURRENCY = 2
+const inFlight = new Map<string, Promise<string | null>>()
+
+async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
+  let next = 0
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const idx = next++
+      await worker(items[idx]!)
+    }
+  })
+  await Promise.all(runners)
+}
+
 async function viaAnthropic(chunk: string[], lang: Lang): Promise<string[]> {
   const c = useRuntimeConfig()
   const res = await $fetch<{ content?: { type: string; text?: string }[] }>('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    timeout: 90_000,
+    timeout: 30_000,
     retry: 1,
+    retryDelay: 800,
     headers: {
       'x-api-key': anthropicKey(),
       'anthropic-version': '2023-06-01',
@@ -120,8 +135,9 @@ async function viaOpenAI(chunk: string[], lang: Lang): Promise<string[]> {
   const model = String(c.translateModel || 'openrouter/free')
   const res = await $fetch<{ choices?: { message?: { content?: string } }[] }>(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    timeout: 90_000,
+    timeout: 30_000,
     retry: 1,
+    retryDelay: 800,
     headers: {
       authorization: `Bearer ${openaiKey()}`,
       'content-type': 'application/json',
@@ -145,7 +161,9 @@ async function viaLibreTranslate(chunk: string[], lang: Lang): Promise<string[]>
   const c = useRuntimeConfig()
   const res = await $fetch(`${String(c.libretranslateUrl).replace(/\/+$/, '')}/translate`, {
     method: 'POST',
-    timeout: 60_000,
+    timeout: 30_000,
+    retry: 1,
+    retryDelay: 800,
     body: {
       q: chunk,
       source: 'en',
@@ -173,36 +191,72 @@ export async function translateTexts(
 
   const done = new Map<string, string>()
   const misses: string[] = []
+  const waiting: { src: string; promise: Promise<string | null> }[] = []
+
   await Promise.all(
     unique.map(async (t) => {
-      const hit = await storage.getItem<string>(keyOf(t))
-      if (typeof hit === 'string' && hit) done.set(t, hit)
-      else misses.push(t)
+      const k = keyOf(t)
+      const hit = await storage.getItem<string>(k)
+      if (typeof hit === 'string' && hit) {
+        done.set(t, hit)
+        return
+      }
+      const existing = inFlight.get(k)
+      if (existing) {
+        waiting.push({ src: t, promise: existing })
+        return
+      }
+      misses.push(t)
     }),
   )
 
+  const resolvers = new Map<string, (val: string | null) => void>()
+  for (const src of misses) {
+    const k = keyOf(src)
+    const p = new Promise<string | null>((resolve) => {
+      resolvers.set(k, resolve)
+    })
+    inFlight.set(k, p)
+  }
+
   let failed = false
-  await Promise.all(
-    chunkTexts(misses).map(async (chunk) => {
-      try {
-        const out =
-          provider === 'anthropic'
-            ? await viaAnthropic(chunk, lang)
-            : provider === 'openai'
-              ? await viaOpenAI(chunk, lang)
-              : await viaLibreTranslate(chunk, lang)
-        await Promise.all(
-          chunk.map(async (src, i) => {
-            done.set(src, out[i]!)
-            await storage.setItem(keyOf(src), out[i]!)
-          }),
-        )
-      } catch (err) {
-        failed = true
-        console.error(`[translate] ${provider} failed for ${lang}:`, (err as Error).message)
+  await runWithConcurrency(chunkTexts(misses), MAX_CONCURRENCY, async (chunk) => {
+    try {
+      const out =
+        provider === 'anthropic'
+          ? await viaAnthropic(chunk, lang)
+          : provider === 'openai'
+            ? await viaOpenAI(chunk, lang)
+            : await viaLibreTranslate(chunk, lang)
+      await Promise.all(
+        chunk.map(async (src, i) => {
+          const translated = out[i]!
+          const k = keyOf(src)
+          done.set(src, translated)
+          await storage.setItem(k, translated)
+          resolvers.get(k)?.(translated)
+          inFlight.delete(k)
+        }),
+      )
+    } catch (err) {
+      failed = true
+      console.error(`[translate] ${provider} failed for ${lang}:`, (err as Error).message)
+      for (const src of chunk) {
+        const k = keyOf(src)
+        resolvers.get(k)?.(null)
+        inFlight.delete(k)
       }
-    }),
-  )
+    }
+  })
+
+  if (waiting.length) {
+    await Promise.all(
+      waiting.map(async ({ src, promise }) => {
+        const val = await promise
+        if (val) done.set(src, val)
+      }),
+    )
+  }
 
   return {
     texts: texts.map((t) => done.get(t) ?? t),

@@ -2,7 +2,10 @@
 import type { Itinerary } from '#shared/schemas/itinerary'
 
 const props = defineProps<{ itinerary: Itinerary }>()
-const { it, t, brand, bookingRows, paymentSteps } = useItineraryView(() => props.itinerary)
+const { it, t, brand, bookingRows, paymentSteps, cancellationSteps } = useItineraryView(() => props.itinerary)
+
+const logoFailed = ref(false)
+watch(() => it.value.logo, () => (logoFailed.value = false))
 
 // Exclude Name & Reference from the grid since they sit prominently in the top dossier masthead
 const detailRows = computed(() => {
@@ -10,6 +13,8 @@ const detailRows = computed(() => {
   const nameLabel = t.value('booking.name')
   return bookingRows.value.filter((r) => r.label !== refLabel && r.label !== nameLabel)
 })
+
+const hasRightCol = computed(() => paymentSteps.value.length > 0 || cancellationSteps.value.length > 0)
 </script>
 
 <template>
@@ -23,7 +28,14 @@ const detailRows = computed(() => {
       <!-- Top Masthead Strip -->
       <header class="dossier-card__head">
         <div class="dossier-card__identity">
-          <span class="dossier-card__mark">{{ brand.initials }}</span>
+          <img
+            v-if="it.logo && !logoFailed"
+            :src="it.logo"
+            :alt="brand.name"
+            class="dossier-card__logo"
+            @error="logoFailed = true"
+          />
+          <span v-else class="dossier-card__mark">{{ brand.initials }}</span>
           <div>
             <small>{{ brand.name }}</small>
             <strong>{{ it.booking.name || t('booking.title') }}</strong>
@@ -32,7 +44,7 @@ const detailRows = computed(() => {
       </header>
 
       <!-- Balanced 2-Column Body -->
-      <div class="dossier-card__body" :class="{ 'dossier-card__body--single': !paymentSteps.length }">
+      <div class="dossier-card__body" :class="{ 'dossier-card__body--single': !hasRightCol }">
         <!-- Left: Structured Booking Details Grid -->
         <div class="dossier-card__col">
           <p class="dossier-card__subhead">{{ t('booking.kicker') }}</p>
@@ -44,21 +56,36 @@ const detailRows = computed(() => {
           </dl>
         </div>
 
-        <!-- Right: Payment Schedule -->
-        <div v-if="paymentSteps.length" class="dossier-card__col dossier-card__col--pay">
-          <p class="dossier-card__subhead">{{ t('payment.title') }}</p>
+        <!-- Right: Payment & Cancellation Schedules -->
+        <div v-if="hasRightCol" class="dossier-card__col dossier-card__col--pay">
+          <template v-if="paymentSteps.length">
+            <p class="dossier-card__subhead">{{ t('payment.title') }}</p>
 
-          <div class="pay-bar" aria-hidden="true">
-            <span v-for="(s, i) in paymentSteps" :key="i" :style="{ width: `${s.percentage}%` }" />
-          </div>
+            <div class="pay-bar" aria-hidden="true">
+              <span v-for="(s, i) in paymentSteps" :key="i" :style="{ width: `${s.percentage}%` }" />
+            </div>
 
-          <div class="dossier-pay">
-            <div v-for="(s, i) in paymentSteps" :key="i" class="dossier-pay__step">
-              <div class="dossier-pay__pct">{{ s.percentage }}<small>%</small></div>
-              <div class="dossier-pay__meta">
-                <span class="dossier-pay__idx">{{ t('payment.step', { n: String(i + 1).padStart(2, '0') }) }}</span>
-                <strong>{{ s.label }}</strong>
-                <small>{{ t('payment.ofTotal') }}</small>
+            <div class="dossier-pay">
+              <div v-for="(s, i) in paymentSteps" :key="i" class="dossier-pay__step">
+                <div class="dossier-pay__pct">{{ s.percentage }}<small>%</small></div>
+                <div class="dossier-pay__meta">
+                  <span class="dossier-pay__idx">{{ t('payment.step', { n: String(i + 1).padStart(2, '0') }) }}</span>
+                  <strong>{{ s.label }}</strong>
+                  <small>{{ t('payment.ofTotal') }}</small>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <div v-if="cancellationSteps.length" class="dossier-cancel" :class="{ 'dossier-cancel--spaced': paymentSteps.length }">
+            <p class="dossier-card__subhead">{{ t('cancellation.title') }}</p>
+            <div class="dossier-pay">
+              <div v-for="(c, i) in cancellationSteps" :key="i" class="dossier-pay__step dossier-pay__step--cancel">
+                <div class="dossier-pay__pct">{{ c.percentage }}<small>%</small></div>
+                <div class="dossier-pay__meta">
+                  <strong>{{ c.label }}</strong>
+                  <small>{{ t('cancellation.fee') }}</small>
+                </div>
               </div>
             </div>
           </div>
