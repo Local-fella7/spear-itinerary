@@ -1,3 +1,5 @@
+import { titleCase } from '#shared/utils/text'
+
 export interface Brand {
   name: string
   short: string
@@ -7,8 +9,6 @@ export interface Brand {
   phone: string
   website: string
 }
-
-const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s(-])([a-z])/g, (_, p, c) => p + c.toUpperCase())
 
 /**
  * White-label branding keyed by the agent code in the API URL.

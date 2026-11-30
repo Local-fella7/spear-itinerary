@@ -36,6 +36,11 @@ function propertyForDay(day: Day): Property | null {
   return it.value.properties.find((p) => p.key === day.propertyKey) ?? null
 }
 
+/** Pre-pair each day with its matched property so View-All doesn't re-search per template binding. */
+const daysWithProperty = computed(() =>
+  it.value.days.map((day) => ({ day, property: propertyForDay(day) })),
+)
+
 const currentProp = computed(() => (currentDay.value ? propertyForDay(currentDay.value) : null))
 
 function destImagesForDay(day: Day) {
@@ -84,23 +89,12 @@ function syncFromHash() {
   }
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && openPropKey.value) openPropKey.value = null
-}
-
-watch(openPropKey, (val) => {
-  if (import.meta.client) document.body.style.overflow = val ? 'hidden' : ''
-})
-
 onMounted(() => {
   syncFromHash()
   window.addEventListener('hashchange', syncFromHash)
-  window.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', syncFromHash)
-  window.removeEventListener('keydown', onKeydown)
-  if (import.meta.client) document.body.style.overflow = ''
 })
 </script>
 
@@ -190,37 +184,12 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Bottom Row: Crisp 3-Photo Overnight Accommodation Showcase -->
-            <section v-if="currentProp" class="day-story__stay day-story__stay--compact">
-              <div class="day-story__stay-header">
-                <div>
-                  <span class="day-story__stay-kicker"><AppIcon name="bed" /> {{ t('journey.stay') }}</span>
-                  <h4>{{ currentProp.name }}</h4>
-                </div>
-                <div class="day-story__stay-top">
-                  <span v-if="currentDay.mealPlan" class="day__meal">
-                    <AppIcon name="utensils" /> {{ currentDay.mealPlan }}
-                  </span>
-                  <button type="button" class="day-story__stay-btn" @click="openPropKey = currentProp.key">
-                    {{ t('stays.explore') }} <AppIcon name="arrowRight" />
-                  </button>
-                </div>
-              </div>
-
-              <p v-if="currentProp.paragraphs[0]" class="day-story__stay-desc">{{ currentProp.paragraphs[0] }}</p>
-
-              <div v-if="currentProp.images.length" class="day-story__stay-strip">
-                <button
-                  v-for="(img, i) in currentProp.images.slice(0, 3)"
-                  :key="img"
-                  type="button"
-                  class="day-story__strip-photo"
-                  :aria-label="`${currentProp.name} photo ${i + 1}`"
-                  @click="show(currentProp.images, i, currentProp.name)"
-                >
-                  <SafeImg :src="img" :alt="currentProp.name" />
-                </button>
-              </div>
-            </section>
+            <DayStayCard
+              v-if="currentProp"
+              :property="currentProp"
+              :meal-plan="currentDay.mealPlan"
+              @explore="(key) => (openPropKey = key)"
+            />
 
             <!-- Day Pager -->
             <footer class="day-story__pager">
@@ -252,7 +221,7 @@ onBeforeUnmount(() => {
 
       <!-- Option 2: "View All" Editorial Timeline -->
       <div v-else key="all" class="all-days">
-        <article v-for="d in it.days" :id="`day-${d.number}`" :key="d.number" class="all-day">
+        <article v-for="{ day: d, property } in daysWithProperty" :id="`day-${d.number}`" :key="d.number" class="all-day">
           <div class="all-day__spine" aria-hidden="true">
             <span>{{ String(d.number).padStart(2, '0') }}</span>
           </div>
@@ -286,135 +255,39 @@ onBeforeUnmount(() => {
                 <p v-for="(p, i) in d.paragraphs" :key="i">{{ p }}</p>
                 <p v-if="d.endOfSafari" class="day__end">{{ t('journey.endOfSafari') }}</p>
 
-                <div v-if="!propertyForDay(d) && (d.stay || d.mealPlan)" class="all-day__meta">
+                <div v-if="!property && (d.stay || d.mealPlan)" class="all-day__meta">
                   <span v-if="d.stay" class="day__stay"><AppIcon name="bed" /> {{ t('journey.stay') }}: {{ d.stay }}</span>
                   <span v-if="d.mealPlan" class="day__meal"><AppIcon name="utensils" /> {{ d.mealPlan }}</span>
                 </div>
               </div>
             </div>
 
-            <section v-if="propertyForDay(d)" class="day-story__stay day-story__stay--compact">
-              <div class="day-story__stay-header">
-                <div>
-                  <span class="day-story__stay-kicker"><AppIcon name="bed" /> {{ t('journey.stay') }}</span>
-                  <h4>{{ propertyForDay(d)!.name }}</h4>
-                </div>
-                <div class="day-story__stay-top">
-                  <span v-if="d.mealPlan" class="day__meal">
-                    <AppIcon name="utensils" /> {{ d.mealPlan }}
-                  </span>
-                  <button type="button" class="day-story__stay-btn" @click="openPropKey = propertyForDay(d)!.key">
-                    {{ t('stays.explore') }} <AppIcon name="arrowRight" />
-                  </button>
-                </div>
-              </div>
-
-              <p v-if="propertyForDay(d)!.paragraphs[0]" class="day-story__stay-desc">
-                {{ propertyForDay(d)!.paragraphs[0] }}
-              </p>
-
-              <div v-if="propertyForDay(d)!.images.length" class="day-story__stay-strip">
-                <button
-                  v-for="(img, i) in propertyForDay(d)!.images.slice(0, 3)"
-                  :key="img"
-                  type="button"
-                  class="day-story__strip-photo"
-                  :aria-label="`${propertyForDay(d)!.name} photo ${i + 1}`"
-                  @click="show(propertyForDay(d)!.images, i, propertyForDay(d)!.name)"
-                >
-                  <SafeImg :src="img" :alt="propertyForDay(d)!.name" />
-                </button>
-              </div>
-            </section>
+            <DayStayCard
+              v-if="property"
+              :property="property"
+              :meal-plan="d.mealPlan"
+              @explore="(key) => (openPropKey = key)"
+            />
           </div>
         </article>
       </div>
     </Transition>
 
     <!-- Slide-Over Property Detail Drawer -->
-    <ClientOnly>
-      <Teleport to="body">
-        <Transition name="drawer">
-          <div
-            v-if="activeProp"
-            class="dest-drawer-backdrop"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="activeProp.name"
-            @click.self="openPropKey = null"
-          >
-            <aside class="dest-drawer">
-              <header class="dest-drawer__head">
-                <div>
-                  <span v-if="daysForProperty(activeProp.key)" class="dest__days">
-                    {{ daysForProperty(activeProp.key) }}
-                  </span>
-                  <h3>{{ activeProp.name }}</h3>
-                </div>
-                <button type="button" class="dest-drawer__close" aria-label="Close" @click="openPropKey = null">
-                  <AppIcon name="close" />
-                </button>
-              </header>
-
-              <div class="dest-drawer__scroll">
-                <div v-if="activeProp.images.length" class="dest-drawer__gallery">
-                  <button
-                    type="button"
-                    class="dest-drawer__hero"
-                    :aria-label="`${activeProp.name} lead photo`"
-                    @click="show(activeProp.images, 0, activeProp.name)"
-                  >
-                    <SafeImg :src="activeProp.images[0]" :alt="activeProp.name" />
-                    <span class="dest-drawer__hero-pill">
-                      <AppIcon name="expand" /> {{ t('dest.viewAllPhotos', { n: activeProp.images.length }) }}
-                    </span>
-                  </button>
-
-                  <div v-if="activeProp.images.length > 1" class="dest-drawer__thumbs">
-                    <button
-                      v-for="(img, i) in activeProp.images.slice(1, 5)"
-                      :key="img"
-                      type="button"
-                      :aria-label="`${activeProp.name} photo ${i + 2}`"
-                      @click="show(activeProp.images, i + 1, activeProp.name)"
-                    >
-                      <SafeImg :src="img" :alt="activeProp.name" />
-                    </button>
-                  </div>
-                </div>
-
-                <div v-if="activeProp.paragraphs.length" class="dest-drawer__copy">
-                  <p v-for="(p, i) in activeProp.paragraphs" :key="i">{{ p }}</p>
-                </div>
-              </div>
-
-              <footer v-if="it.properties.length > 1" class="dest-drawer__foot">
-                <span class="spotlight__counter">
-                  {{ String(openPropIndex + 1).padStart(2, '0') }} / {{ String(it.properties.length).padStart(2, '0') }}
-                </span>
-                <div class="spotlight__nav">
-                  <button
-                    type="button"
-                    class="spotlight__nav-btn"
-                    :disabled="!prevProp"
-                    @click="prevProp && (openPropKey = prevProp.key)"
-                  >
-                    <AppIcon name="chevronLeft" /> {{ t('nav.prev') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="spotlight__nav-btn spotlight__nav-btn--next"
-                    :disabled="!nextProp"
-                    @click="nextProp && (openPropKey = nextProp.key)"
-                  >
-                    {{ t('nav.next') }} <AppIcon name="chevronRight" />
-                  </button>
-                </div>
-              </footer>
-            </aside>
-          </div>
-        </Transition>
-      </Teleport>
-    </ClientOnly>
+    <DetailDrawer
+      :open="Boolean(activeProp)"
+      :title="activeProp?.name ?? ''"
+      :subtitle="activeProp ? daysForProperty(activeProp.key) : ''"
+      :images="activeProp?.images ?? []"
+      :paragraphs="activeProp?.paragraphs ?? []"
+      :index="openPropIndex"
+      :total="it.properties.length"
+      :has-prev="Boolean(prevProp)"
+      :has-next="Boolean(nextProp)"
+      :max-thumbs="4"
+      @close="openPropKey = null"
+      @prev="prevProp && (openPropKey = prevProp.key)"
+      @next="nextProp && (openPropKey = nextProp.key)"
+    />
   </div>
 </template>

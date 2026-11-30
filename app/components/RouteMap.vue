@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LatLngBounds, Map as LeafletMap, Marker as LeafletMarker, Polyline as LeafletPolyline, TileLayer } from 'leaflet'
 import type { RouteStop } from '#shared/schemas/itinerary'
+import { isZanzibarStop } from '#shared/utils/text'
 
 type MappedRouteStop = RouteStop & { lat: number; lng: number }
 type LatLngTuple = [number, number]
@@ -26,11 +27,6 @@ const arrivedStopIndex = ref<number | null>(null)
 const mappedStops = computed(() =>
   props.stops.filter((stop): stop is MappedRouteStop => stop.lat != null && stop.lng != null),
 )
-
-const isZanzibarStop = (name: string) =>
-  /\bzanzibar\b|\bstone town\b|\bnungwi\b|\bkendwa\b|\bpaje\b|\bjambiani\b|\bkiwengwa\b|\babeid amani karume\b|\bznz\b/i.test(
-    name,
-  )
 
 /** True when a leg crosses from a mainland destination into Zanzibar (or vice versa). */
 function isFlightLeg(legIdx: number): boolean {
@@ -293,12 +289,15 @@ function drawBaseLayers(visuals: LegVisual[]) {
         LRef.polyline(leg.points, { color: '#9333EA', weight: 3, opacity: 0.85, dashArray: '5 8' }).addTo(map),
       )
 
-      // Always-visible flight pill at the midpoint of the ocean arc
+      // Always-visible flight pill at the midpoint of the ocean arc.
+      // Build a DOM node with textContent (never raw HTML interpolation) to prevent XSS from API place names.
       const midIdx = Math.floor(leg.points.length / 2)
       const midPt = leg.points[midIdx]!
+      const labelEl = document.createElement('span')
+      labelEl.textContent = leg.label
       const badge = LRef.divIcon({
         className: 'route-map__flight-pill',
-        html: `<span>${leg.label}</span>`,
+        html: labelEl,
         iconSize: [140, 26],
         iconAnchor: [70, 13],
       })

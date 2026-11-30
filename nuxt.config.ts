@@ -42,6 +42,18 @@ export default defineNuxtConfig({
     },
   },
 
+  // Baseline HTTP security headers applied to all SSR pages and API routes
+  routeRules: {
+    '/**': {
+      headers: {
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'SAMEORIGIN',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+        'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      },
+    },
+  },
+
   nitro: {
     serverAssets: [{ baseName: 'fixtures', dir: './fixtures' }],
     storage: {

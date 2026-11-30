@@ -30,18 +30,14 @@ const { it, t } = useItineraryView(() => props.itinerary)
         </summary>
 
         <div class="note-card__body">
-          <template v-for="(b, i) in note.blocks" :key="i">
-            <h3 v-if="b.type === 'heading'" class="note-card__h">{{ b.text }}</h3>
-            <ul v-else-if="b.type === 'list'" class="note-card__list">
-              <li v-for="(item, j) in b.items" :key="j">
-                <AppIcon name="check" />
-                <span>{{ item }}</span>
-              </li>
-            </ul>
-            <p v-else class="note-card__p">
-              <strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}
-            </p>
-          </template>
+          <RichBlocks
+            :blocks="note.blocks"
+            heading-tag="h3"
+            heading-class="note-card__h"
+            list-class="note-card__list"
+            paragraph-class="note-card__p"
+            check-icon
+          />
         </div>
       </details>
     </div>

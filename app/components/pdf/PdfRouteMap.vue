@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Map as LeafletMap } from 'leaflet'
 import type { RouteStop } from '#shared/schemas/itinerary'
+import { isZanzibarStop } from '#shared/utils/text'
 
 type MappedStop = RouteStop & { lat: number; lng: number }
 
@@ -164,19 +165,14 @@ onMounted(() => {
 
         layer.addTo(map)
 
-        const isZanzibarName = (n: string) =>
-          /\bzanzibar\b|\bstone town\b|\bnungwi\b|\bkendwa\b|\bpaje\b|\bjambiani\b|\bkiwengwa\b|\babeid amani karume\b|\bznz\b/i.test(
-            n,
-          )
-
         for (let i = 0; i < mappedStops.value.length - 1; i++) {
           const a = mappedStops.value[i]!
           const b = mappedStops.value[i + 1]!
           const from = points[i]!
           const to = points[i + 1]!
           const isFlight =
-            (!isZanzibarName(a.name) && isZanzibarName(b.name)) ||
-            (isZanzibarName(a.name) && !isZanzibarName(b.name))
+            (!isZanzibarStop(a.name) && isZanzibarStop(b.name)) ||
+            (isZanzibarStop(a.name) && !isZanzibarStop(b.name))
 
           if (isFlight) {
             const dLat = to[0] - from[0]

@@ -9,6 +9,7 @@ import {
   type Pricing,
   type RawItinerary,
 } from '#shared/schemas/itinerary'
+import { titleCase, toIsoDate } from '#shared/utils/text'
 
 const BLOCK_SPLIT = /\n{2,}/
 
@@ -54,23 +55,12 @@ const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif|svg)$/i
 const cleanImageUrls = (urls: string[]) =>
   urls.map((u) => cleanMediaUrl(u, IMAGE_EXT)).filter((u): u is string => Boolean(u))
 
-const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s(-])([a-z])/g, (_, p, c) => p + c.toUpperCase())
-
 const shortName = (s: string) =>
   s
     .replace(/\s+(national\s+(park|reserve)|game\s+reserve|conservation\s+area(\s+authority)?|nature\s+reserve)$/i, '')
     .trim()
 
 const normKey = (s: string) => normText(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-
-/** Convert DD/MM/YYYY or YYYY-MM-DD to ISO YYYY-MM-DD for reliable cross-matching. */
-function toIsoDate(s: string): string | null {
-  const v = s.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v
-  const dmy = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`
-  return null
-}
 
 function parseDay(raw: string) {
   const blocks = normText(raw)

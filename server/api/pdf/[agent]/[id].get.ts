@@ -32,6 +32,23 @@ function findChrome(): string | null {
 }
 
 let browserPromise: Promise<Browser> | null = null
+let shutdownRegistered = false
+
+/** Close the shared Chromium instance cleanly when the server process exits. */
+function registerBrowserShutdown() {
+  if (shutdownRegistered) return
+  shutdownRegistered = true
+  const closeBrowser = () => {
+    const pending = browserPromise
+    browserPromise = null
+    if (pending) {
+      pending.then((b) => b.close()).catch(() => undefined)
+    }
+  }
+  process.once('SIGTERM', closeBrowser)
+  process.once('SIGINT', closeBrowser)
+  process.once('beforeExit', closeBrowser)
+}
 
 async function getBrowser(): Promise<Browser> {
   if (browserPromise) {
@@ -47,6 +64,7 @@ async function getBrowser(): Promise<Browser> {
       message: 'Chrome, Chromium or Edge was not found on the server. Set NUXT_CHROME_PATH to its executable.',
     })
   }
+  registerBrowserShutdown()
   const isRoot = typeof process.getuid === 'function' && process.getuid() === 0
   browserPromise = puppeteer.launch({
     executablePath,
@@ -56,11 +74,24 @@ async function getBrowser(): Promise<Browser> {
   return browserPromise
 }
 
-// Never run more than two renders at once; extra requests wait their turn.
+// Concurrency semaphore: render at most 2 PDFs simultaneously and cap queued waiters
+// so traffic spikes cannot exhaust memory or file descriptors.
+const MAX_CONCURRENT_RENDERS = 2
+const MAX_QUEUED_RENDERS = 10
 let active = 0
 const waiters: (() => void)[] = []
+
 async function acquire() {
-  if (active >= 2) await new Promise<void>((resolve) => waiters.push(resolve))
+  if (active >= MAX_CONCURRENT_RENDERS) {
+    if (waiters.length >= MAX_QUEUED_RENDERS) {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'PDF service busy',
+        message: 'Too many PDF exports are in progress. Please retry in a few seconds.',
+      })
+    }
+    await new Promise<void>((resolve) => waiters.push(resolve))
+  }
   active++
 }
 function release() {
@@ -89,22 +120,38 @@ export default defineEventHandler(async (event) => {
   const port = event.node.req.socket.localPort || Number(process.env.NITRO_PORT || process.env.PORT || 3000)
   const url = `http://127.0.0.1:${port}/print/${template}/${agent}/${id}?lang=${lang}`
 
-  await acquire()
+  await acquire().catch((err) => {
+    setHeader(event, 'retry-after', 5)
+    throw err
+  })
   let pdf: Uint8Array
   try {
     const browser = await getBrowser()
     const page = await browser.newPage()
     try {
       page.setDefaultTimeout(60_000)
+      // Defense-in-depth: block non-HTTP(S) schemes (e.g. file://) from loading inside headless Chrome
+      await page.setRequestInterception(true)
+      page.on('request', (req) => {
+        const reqUrl = req.url()
+        if (/^https?:\/\//i.test(reqUrl) || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+          req.continue()
+        } else {
+          req.abort('blockedbyclient')
+        }
+      })
+
       await page.emulateMediaType('print')
       const response = await page.goto(url, { waitUntil: 'networkidle0' })
       if (!response || response.status() >= 400) {
         throw createError({ statusCode: 502, statusMessage: 'Could not render the print view' })
       }
-      // The print page sets data-ready once fonts and images have settled
+      // The print page sets data-ready once fonts, images, and maps have settled
       await page
         .waitForFunction("document.documentElement.dataset.ready === 'true'", { timeout: 25_000 })
-        .catch(() => undefined)
+        .catch(() => {
+          console.warn(`[pdf] print readiness timed out for ${agent}/${id} (${template}, ${lang})`)
+        })
       pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true })
     } finally {
       await page.close().catch(() => undefined)

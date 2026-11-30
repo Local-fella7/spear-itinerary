@@ -43,10 +43,14 @@ const hasRightCol = computed(() => paymentSteps.value.length > 0 || cancellation
         </div>
       </header>
 
-      <!-- Balanced 2-Column Body -->
-      <div class="dossier-card__body" :class="{ 'dossier-card__body--single': !hasRightCol }">
+      <!-- Balanced 2-Column Body (collapses cleanly to single column if one side is empty) -->
+      <div
+        v-if="detailRows.length || hasRightCol"
+        class="dossier-card__body"
+        :class="{ 'dossier-card__body--single': !(detailRows.length && hasRightCol) }"
+      >
         <!-- Left: Structured Booking Details Grid -->
-        <div class="dossier-card__col">
+        <div v-if="detailRows.length" class="dossier-card__col">
           <p class="dossier-card__subhead">{{ t('booking.kicker') }}</p>
           <dl class="dossier-facts">
             <div v-for="r in detailRows" :key="r.label" class="dossier-facts__tile">

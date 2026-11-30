@@ -1,6 +1,7 @@
 import { getBrand } from '#shared/brands'
 import { LOCALES } from '#shared/i18n/messages'
 import type { Itinerary, PriceVariation } from '#shared/schemas/itinerary'
+import { toIsoDate } from '#shared/utils/text'
 
 /** Everything the web view and the PDF templates derive from a normalized itinerary, in one place. */
 export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
@@ -9,12 +10,16 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
   const brand = computed(() => getBrand(it.value.agent))
   const locale = computed(() => LOCALES[lang.value])
 
-  const title = computed(() =>
-    t.value('hero.title', {
+  // Fall back to a clean generic safari title if the API didn't yield any named places
+  const title = computed(() => {
+    if (!it.value.places.length) {
+      return t.value('hero.titleFallback', { days: it.value.durationDays })
+    }
+    return t.value('hero.title', {
       days: it.value.durationDays,
       places: new Intl.ListFormat(locale.value, { style: 'long', type: 'conjunction' }).format(it.value.places),
-    }),
-  )
+    })
+  })
 
   const heroImage = computed(() => it.value.banners[0] ?? null)
 
@@ -33,17 +38,28 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
   const rangeLabel = (from: number, to: number) =>
     from === to ? t.value('overview.daySingle', { from }) : t.value('overview.dayRange', { from, to })
 
+  /** Combined day-range label for a destination across all visits (e.g. "Days 1–3"). */
+  const destDays = (key: string) => {
+    const g = groups.value.filter((x) => x.key === key)
+    return g.length ? rangeLabel(Math.min(...g.map((x) => x.from)), Math.max(...g.map((x) => x.to))) : ''
+  }
+
+  /** Resolve a day's matched property along with a rotating thumbnail for multi-night stays. */
+  const stayPropertyForDay = (dayIndex: number) => {
+    const day = it.value.days[dayIndex]
+    if (!day?.propertyKey) return null
+    const prop = it.value.properties.find((p) => p.key === day.propertyKey)
+    if (!prop) return null
+    const occurrence = it.value.days.slice(0, dayIndex).filter((d) => d.propertyKey === day.propertyKey).length
+    const thumb = prop.images.length ? prop.images[occurrence % prop.images.length]! : null
+    return { ...prop, thumb }
+  }
+
   const fmtDate = (value: string) => {
     const v = value.trim()
     if (!v) return ''
     if (/^tba$/i.test(v)) return t.value('booking.tba')
-    let iso = ''
-    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
-      iso = v
-    } else {
-      const dmy = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-      if (dmy) iso = `${dmy[3]}-${dmy[2]}-${dmy[1]}`
-    }
+    const iso = toIsoDate(v)
     if (iso) {
       const d = new Date(`${iso}T12:00:00Z`)
       if (!Number.isNaN(d.getTime())) {
@@ -146,6 +162,26 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()),
   )
 
+  // Shared section-visibility guards so web and PDF templates never render empty sections
+  const mappedRouteStops = computed(() => it.value.routeStops.filter((s) => s.lat != null && s.lng != null))
+  const hasRouteOverview = computed(() => mappedRouteStops.value.length >= 2 || groups.value.length > 0)
+  const hasPricingSection = computed(
+    () =>
+      Boolean(it.value.pricing) ||
+      it.value.variations.length > 0 ||
+      it.value.includes.length > 0 ||
+      it.value.excludes.length > 0,
+  )
+  const hasBookingSection = computed(
+    () =>
+      pdfBookingRows.value.length > 0 ||
+      paymentSteps.value.length > 0 ||
+      cancellationSteps.value.length > 0,
+  )
+  const hasTermsSection = computed(
+    () => it.value.policies.terms.length > 0 || it.value.policies.refund.length > 0,
+  )
+
   return {
     lang,
     t,
@@ -155,6 +191,8 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     heroImage,
     groups,
     rangeLabel,
+    destDays,
+    stayPropertyForDay,
     fmtDate,
     fmtMoney,
     fmtNumber,
@@ -166,5 +204,9 @@ export function useItineraryView(source: MaybeRefOrGetter<Itinerary>) {
     stats,
     mapUrl,
     today,
+    hasRouteOverview,
+    hasPricingSection,
+    hasBookingSection,
+    hasTermsSection,
   }
 }

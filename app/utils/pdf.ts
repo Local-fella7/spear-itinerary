@@ -1,2 +1,12 @@
-/** Escape a value for use inside a CSS string, e.g. `content: "…"` in an @page margin box. */
-export const cssString = (s: string) => s.replace(/[\\"]/g, '\\$&').replace(/\s+/g, ' ')
+/**
+ * Escape a string for safe interpolation inside a CSS `content: "..."` rule
+ * injected via `<style>`. Also escapes `<` and `>` so untrusted API text can
+ * never break out of a `<style>` tag.
+ */
+export const cssString = (s: string) =>
+  s
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/</g, '\\3c ')
+    .replace(/>/g, '\\3e ')
+    .replace(/\s+/g, ' ')
+    .trim()

@@ -18,7 +18,11 @@ const {
   paymentSteps,
   cancellationSteps,
   today,
+  hasTermsSection,
 } = useItineraryView(() => props.itinerary)
+
+const logoFailed = ref(false)
+watch(() => it.value.logo, () => (logoFailed.value = false))
 
 useHead({
   style: [
@@ -54,7 +58,13 @@ useHead({
     <!-- Dark-Indigo Executive Masthead -->
     <header class="bf-head">
       <div class="bf-head__left">
-        <img v-if="it.logo" :src="it.logo" :alt="brand.name" class="bf-logo" />
+        <img
+          v-if="it.logo && !logoFailed"
+          :src="it.logo"
+          :alt="brand.name"
+          class="bf-logo"
+          @error="logoFailed = true"
+        />
         <span v-else class="bf-mark">{{ brand.initials }}</span>
         <div>
           <span class="bf-brand">{{ brand.name }}</span>
@@ -210,25 +220,13 @@ useHead({
     </div>
 
     <!-- Terms -->
-    <section v-if="it.policies.terms.length || it.policies.refund.length" class="bf-terms">
+    <section v-if="hasTermsSection" class="bf-terms">
       <h2>{{ t('terms.title') }}</h2>
       <div class="bf-terms__cols">
-        <template v-for="(b, i) in it.policies.terms" :key="`t-${i}`">
-          <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-          <ul v-else-if="b.type === 'list'" class="bf-ul">
-            <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
-          </ul>
-          <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
-        </template>
+        <RichBlocks :blocks="it.policies.terms" heading-tag="h4" list-class="bf-ul" />
         <template v-if="it.policies.refund.length">
           <h4>{{ t('terms.refundTitle') }}</h4>
-          <template v-for="(b, i) in it.policies.refund" :key="`r-${i}`">
-            <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-            <ul v-else-if="b.type === 'list'" class="bf-ul">
-              <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
-            </ul>
-            <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
-          </template>
+          <RichBlocks :blocks="it.policies.refund" heading-tag="h4" list-class="bf-ul" />
         </template>
       </div>
     </section>

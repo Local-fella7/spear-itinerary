@@ -33,7 +33,11 @@ async function loadJson(agent: string, id: string): Promise<unknown> {
   }
 }
 
-/** Fetch + validate the raw payload. Cached for a minute so PDFs, previews and translations share one upstream call. */
+/**
+ * Fetch and validate the raw Spear itinerary payload.
+ * Cached for 60s under a case-normalized key so web views, PDF renders, and
+ * translations share a single upstream API call regardless of URL casing.
+ */
 export const getRawItinerary = defineCachedFunction(
   async (agent: string, id: string): Promise<RawItinerary> => {
     const json = await loadJson(agent, id)
@@ -49,5 +53,5 @@ export const getRawItinerary = defineCachedFunction(
     }
     return parsed.data
   },
-  { name: 'raw-itinerary', maxAge: 60, getKey: (agent: string, id: string) => `${agent}:${id}` },
+  { name: 'raw-itinerary', maxAge: 60, getKey: (agent: string, id: string) => `${agent.toUpperCase()}:${id}` },
 )

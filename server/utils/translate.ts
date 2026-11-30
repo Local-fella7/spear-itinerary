@@ -89,6 +89,9 @@ function chunkTexts(texts: string[], maxItems = 45, maxChars = 12_000): string[]
   return chunks
 }
 
+// Limit parallel upstream translation batches and deduplicate concurrent requests
+// for the same sentence (in-process). For multi-node horizontal scaling, point
+// Nitro's `translations` storage driver in nuxt.config.ts to Redis or KV.
 const MAX_CONCURRENCY = 2
 const inFlight = new Map<string, Promise<string | null>>()
 
@@ -116,7 +119,7 @@ async function viaAnthropic(chunk: string[], lang: Lang): Promise<string[]> {
       'content-type': 'application/json',
     },
     body: {
-      model: String(c.translateModel || 'claude-haiku-5-5'),
+      model: String(c.translateModel || 'claude-3-5-haiku-latest'),
       max_tokens: 8192,
       system: translationSystemPrompt(lang),
       messages: [{ role: 'user', content: JSON.stringify(chunk) }],

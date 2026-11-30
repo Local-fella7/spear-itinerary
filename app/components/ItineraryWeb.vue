@@ -2,30 +2,28 @@
 import type { Itinerary } from '#shared/schemas/itinerary'
 
 const props = defineProps<{ itinerary: Itinerary; pending?: boolean }>()
-const { it, t, brand, title, heroImage } = useItineraryView(() => props.itinerary)
-
-const hasPricingSection = computed(
-  () =>
-    Boolean(it.value.pricing) ||
-    it.value.variations.length > 0 ||
-    it.value.includes.length > 0 ||
-    it.value.excludes.length > 0,
-)
-const hasTermsSection = computed(
-  () => it.value.policies.terms.length > 0 || it.value.policies.refund.length > 0,
-)
+const {
+  it,
+  t,
+  brand,
+  title,
+  heroImage,
+  hasRouteOverview,
+  hasPricingSection,
+  hasBookingSection,
+  hasTermsSection,
+} = useItineraryView(() => props.itinerary)
 
 const sections = computed(() => {
-  const list: { id: string; label: string }[] = [
-    { id: 'overview', label: t.value('nav.overview') },
-    { id: 'journey', label: t.value('nav.journey') },
-  ]
+  const list: { id: string; label: string }[] = []
+  if (hasRouteOverview.value) list.push({ id: 'overview', label: t.value('nav.overview') })
+  list.push({ id: 'journey', label: t.value('nav.journey') })
   if (it.value.destinations.length) list.push({ id: 'destinations', label: t.value('nav.destinations') })
   if (it.value.experiences.length) list.push({ id: 'experiences', label: t.value('nav.experiences') })
   if (it.value.vehicles.length) list.push({ id: 'vehicles', label: t.value('nav.vehicles') })
   if (hasPricingSection.value) list.push({ id: 'pricing', label: t.value('nav.pricing') })
   if (it.value.notes.length) list.push({ id: 'notes', label: t.value('nav.notes') })
-  list.push({ id: 'booking', label: t.value('nav.booking') })
+  if (hasBookingSection.value) list.push({ id: 'booking', label: t.value('nav.booking') })
   if (hasTermsSection.value) list.push({ id: 'terms', label: t.value('nav.terms') })
   return list
 })
@@ -115,7 +113,7 @@ useHead({ htmlAttrs: { lang: () => it.value.lang } })
 
     <ItineraryHero :itinerary="itinerary" />
 
-    <section id="overview" class="section" :class="{ 'section--sand': isSand('overview') }">
+    <section v-if="hasRouteOverview" id="overview" class="section" :class="{ 'section--sand': isSand('overview') }">
       <RouteOverview :itinerary="itinerary" />
     </section>
 
@@ -143,7 +141,7 @@ useHead({ htmlAttrs: { lang: () => it.value.lang } })
       <TravelNotes :itinerary="itinerary" />
     </section>
 
-    <section id="booking" class="section" :class="{ 'section--sand': isSand('booking') }">
+    <section v-if="hasBookingSection" id="booking" class="section" :class="{ 'section--sand': isSand('booking') }">
       <BookingPanel :itinerary="itinerary" />
     </section>
 

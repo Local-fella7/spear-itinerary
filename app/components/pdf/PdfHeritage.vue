@@ -9,8 +9,9 @@ const {
   brand,
   title,
   heroImage,
-  groups,
   rangeLabel,
+  destDays,
+  stayPropertyForDay,
   fmtDate,
   fmtMoney,
   fmtNumber,
@@ -20,31 +21,17 @@ const {
   cancellationSteps,
   stats,
   today,
+  hasPricingSection,
+  hasBookingSection,
+  hasTermsSection,
 } = useItineraryView(() => props.itinerary)
 
-const hasPricingSection = computed(
-  () =>
-    Boolean(it.value.pricing) ||
-    it.value.variations.length > 0 ||
-    it.value.includes.length > 0 ||
-    it.value.excludes.length > 0,
+const logoFailed = ref(false)
+watch(() => it.value.logo, () => (logoFailed.value = false))
+
+const hasClosingSection = computed(
+  () => hasBookingSection.value || hasTermsSection.value || it.value.partners.length > 0,
 )
-
-const destDays = (key: string) => {
-  const g = groups.value.filter((x) => x.key === key)
-  return g.length ? rangeLabel(Math.min(...g.map((x) => x.from)), Math.max(...g.map((x) => x.to))) : ''
-}
-
-const stayPropertyForDay = (dayIndex: number) => {
-  const day = it.value.days[dayIndex]
-  if (!day?.propertyKey) return null
-  const prop = it.value.properties.find((p) => p.key === day.propertyKey)
-  if (!prop) return null
-  // Pick a distinct photo when staying multiple nights at the same property
-  const occurrence = it.value.days.slice(0, dayIndex).filter((d) => d.propertyKey === day.propertyKey).length
-  const thumb = prop.images.length ? prop.images[occurrence % prop.images.length]! : null
-  return { ...prop, thumb }
-}
 
 useHead({
   style: [
@@ -107,7 +94,13 @@ useHead({
 
       <header class="hv-cover__top">
         <div class="hv-cover__brand">
-          <img v-if="it.logo" :src="it.logo" :alt="brand.name" class="hv-cover__logo" />
+          <img
+            v-if="it.logo && !logoFailed"
+            :src="it.logo"
+            :alt="brand.name"
+            class="hv-cover__logo"
+            @error="logoFailed = true"
+          />
           <span v-else class="hv-cover__mark">{{ brand.initials }}</span>
           <span>{{ brand.name }}</span>
         </div>
@@ -424,19 +417,13 @@ useHead({
         <div v-for="note in it.notes" :key="note.title" class="hv-note">
           <h3>{{ note.title }}</h3>
           <div class="hv-terms__cols">
-            <template v-for="(b, i) in note.blocks" :key="i">
-              <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-              <ul v-else-if="b.type === 'list'" class="hv-ul">
-                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
-              </ul>
-              <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
-            </template>
+            <RichBlocks :blocks="note.blocks" heading-tag="h4" list-class="hv-ul" />
           </div>
         </div>
       </section>
 
       <!-- CHAPTER 04: Booking, Payment, Cancellation & Terms -->
-      <section class="hv-section hv-break">
+      <section v-if="hasClosingSection" class="hv-section hv-break">
         <div class="hv-chapter">
           <span class="hv-chapter__num">04</span>
           <div>
@@ -445,8 +432,8 @@ useHead({
           </div>
         </div>
 
-        <div class="hv-booking">
-          <dl class="hv-facts">
+        <div v-if="hasBookingSection" class="hv-booking">
+          <dl v-if="pdfBookingRows.length" class="hv-facts">
             <div v-for="r in pdfBookingRows" :key="r.label">
               <dt>{{ r.label }}</dt>
               <dd>{{ r.value }}</dd>
@@ -478,25 +465,13 @@ useHead({
           </div>
         </div>
 
-        <div v-if="it.policies.terms.length || it.policies.refund.length" class="hv-terms">
+        <div v-if="hasTermsSection" class="hv-terms">
           <h3>{{ t('terms.title') }}</h3>
           <div class="hv-terms__cols">
-            <template v-for="(b, i) in it.policies.terms" :key="`t-${i}`">
-              <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-              <ul v-else-if="b.type === 'list'" class="hv-ul">
-                <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
-              </ul>
-              <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
-            </template>
+            <RichBlocks :blocks="it.policies.terms" heading-tag="h4" list-class="hv-ul" />
             <template v-if="it.policies.refund.length">
               <h4>{{ t('terms.refundTitle') }}</h4>
-              <template v-for="(b, i) in it.policies.refund" :key="`r-${i}`">
-                <h4 v-if="b.type === 'heading'">{{ b.text }}</h4>
-                <ul v-else-if="b.type === 'list'" class="hv-ul">
-                  <li v-for="(item, j) in b.items" :key="j">{{ item }}</li>
-                </ul>
-                <p v-else><strong v-if="b.lead">{{ b.lead }}: </strong>{{ b.text }}</p>
-              </template>
+              <RichBlocks :blocks="it.policies.refund" heading-tag="h4" list-class="hv-ul" />
             </template>
           </div>
         </div>
